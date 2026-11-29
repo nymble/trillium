@@ -185,3 +185,14 @@ Example, *Strum chords* preset (C major from C4, 8 zones, 4 directions): rolled 
 | Mute | Face down (roll past 120°) ends the note at once and silences strikes until the board is back within 60°. |
 
 Percussion, directional strikes and flicks are off in this mode. Counters for the usability test: `Engine::bell_stats()` (strikes, guarded, muted, latched, zone changes).
+
+### Bell in the app
+
+The **Bell instrument** configuration (Presets) sets mode 4 with threshold
+50 cg, cooldown 80 ms, note length 600 ms, minimum velocity 20, C pentatonic
+from C4 and motion CCs off. **Open Bell** shows the selected note, the five
+zones with a roll needle, a strike meter and the last velocity, a Key picker
+(C4–B4, sets `baseNote`) and **Set level** (sends `zeroOrientation`). The
+screen follows telemetry at 50 Hz while open; the board plays with the screen
+closed. Firmware without mode 4 answers OUT_OF_RANGE: the app then stops
+sending mode 4 to that board and points to Settings › Firmware.

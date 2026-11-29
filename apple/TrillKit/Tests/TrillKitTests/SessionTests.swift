@@ -20,6 +20,8 @@ final class FakeTrill {
     var board = false
     /// Variant bit 2: microphone test capture.
     var mic = false
+    /// Firmware with Bell (mode 4). Off = a 0.5-0.8 r7 firmware that rejects it.
+    var bell = true
     /// Variant bits 4 and 5: Bluetooth firmware with battery/Bluetooth status.
     var bluetooth = false
     var status = DeviceStatus(battery: .present, usbPower: true, batteryMillivolts: 4000, batteryPercent: 73,
@@ -51,6 +53,7 @@ final class FakeTrill {
                 guard let p = TrillParam(rawValue: m[i]), known(p) else { return hdr(0x7F) + [4, m[i], 0xF7] }
                 let v = Int(m[i + 1]) << 7 | Int(m[i + 2])
                 guard p.accepts(v) else { return hdr(0x7F) + [5, p.rawValue, 0xF7] }
+                if p == .mode, v == SensorMode.bell.rawValue, !bell { return hdr(0x7F) + [5, p.rawValue, 0xF7] }
                 new[p] = v
             }
             if new != config { generation = (generation + 1) & 0x3FFF; config = new }

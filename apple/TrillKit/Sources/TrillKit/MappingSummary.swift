@@ -107,8 +107,15 @@ public enum MappingSummary {
                                      output: dirs.map { "\($0.name.lowercased()) = \($0.chordTone)" }.joined(separator: ", ")))
                 }
             }
+        case .bell:
+            let names = Bell.notes(c).map { NoteName.name(UInt8($0)) }.joined(separator: " ")
+            out.append(.init(input: "Roll", symbol: "arrow.left.and.right",
+                             output: "Chooses 1 of \(Bell.zones) notes (\(names)), \(Int(Bell.zoneDeg))° each, level = middle"))
+            out.append(.init(input: "Strike or tap", symbol: "hand.tap",
+                             output: "Plays it, harder = louder, \(ch(c[.channel])), \(c[.noteLengthMs]) ms"))
+            out.append(.init(input: "Face down", symbol: "speaker.slash", output: "Mute"))
         }
-        if mode != .touch, mode != .tiltStrike, c[.expressionCC] > 0 {
+        if mode != .touch, mode != .tiltStrike, mode != .bell, c[.expressionCC] > 0 {
             out.append(.init(input: "Tilt depth", symbol: "arrow.down.forward", output: cc(c[.expressionCC])))
         }
         if c[.motionEnabled] == 1 {
@@ -122,7 +129,7 @@ public enum MappingSummary {
                 out.append(.init(input: src.title, symbol: src == .rotation ? "rotate.3d" : "arrow.triangle.2.circlepath", output: cc(c[n])))
             }
         }
-        if c[.percussionEnabled] == 1, mode != .tiltStrike {
+        if c[.percussionEnabled] == 1, mode != .tiltStrike, mode != .bell {
             let dirs = has(2) ? StrikeDirection.active(c[.strikeDirections]) : []
             if dirs.isEmpty {
                 out.append(.init(input: "Tap", symbol: "hand.tap", output: "\(note(c[.percussionNote])), \(ch(c[.percussionChannel]))"))

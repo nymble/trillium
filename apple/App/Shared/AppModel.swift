@@ -99,6 +99,16 @@ final class AppModel: ObservableObject {
     let keepAlive = SilentAudioKeepAlive()
     #endif
 
+    // Bell (AppModel+Bell.swift): firmware mode 4. The board plays; the app
+    // only shows the selected note and the strikes it saw.
+    @Published var showBell = false
+    /// The Bell screen is on screen (telemetry at the Bell rate).
+    @Published var bellVisible = false
+    @Published var bellTracker = BellTracker()
+    @Published var bellScore = BellScore()
+    /// Pitch and roll taken as level with Set level (the board keeps its own copy).
+    var bellLevel = (pitch: 0.0, roll: 0.0)
+
     // Navigation
     @Published var tab: AppTab = .home
     @Published var settingsPath: [SettingsPage] = []
@@ -473,7 +483,9 @@ final class AppModel: ObservableObject {
         let pending = session.pending
         session.tick(now: now)
         session.maintainTelemetry(desiredRate: instrumentNeedsTelemetry ? InstrumentPrefs.telemetryRateHz
+                                  : bellVisible ? Self.bellTelemetryRateHz
                                   : sensorsVisible && sensorsLive ? telemetryRateHz : hardwareVisible ? 10 : nil, now: now)
+        if bellVisible { bellTick() }
         instrumentTick()
         session.maintainStatus(now: now)
         if now - lastUSBScan > 1 {
@@ -496,9 +508,13 @@ final class AppModel: ObservableObject {
     /// tilt + strike, the struck melody notes).
     private func noteHits(_ events: [MIDIEvent]) {
         let cfg = session.acknowledged ?? draft
-        let strikeMode = SensorMode(rawValue: cfg[.mode]) == .tiltStrike
+        let mode = SensorMode(rawValue: cfg[.mode])
+        let strikeMode = mode == .tiltStrike || mode == .bell
         for e in events {
             guard case let .noteOn(ch, note, vel) = e.message, vel > 0 else { continue }
+            if mode == .bell, Int(ch) == cfg[.channel] {
+                bellScore.noteOn(note: Int(note), velocity: Int(vel), time: e.hostTime)
+            }
             if strikeMode, Int(ch) == cfg[.channel] {
                 lastHit = Hit(direction: nil, note: Int(note), velocity: Int(vel), time: e.hostTime)
             } else if !strikeMode, cfg[.percussionEnabled] == 1, Int(ch) == cfg[.percussionChannel] {
@@ -516,6 +532,8 @@ final class AppModel: ObservableObject {
     /// about the old one and, when a board is there, read HELLO again.
     private func boardChanged() {
         mic.disconnect()
+        bellLevel = (0, 0)
+        bellTracker.reset()
         resetSensors()
         deviceChanges.forgetBoot()
         if session.phase != .disconnected {

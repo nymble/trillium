@@ -76,6 +76,9 @@ public final class ConfigSession {
     /// Latest battery and Bluetooth status (nil = not read, or firmware without it).
     public private(set) var status: DeviceStatus?
     public private(set) var statusAt: TimeInterval?
+    /// A mode this firmware rejected as out of range (Bell, mode 4, on a
+    /// firmware without it). Not sent again until the next handshake.
+    public private(set) var rejectedMode: Int?
     /// Status poll period while connected.
     public let statusInterval: TimeInterval = 2
 
@@ -110,6 +113,7 @@ public final class ConfigSession {
         telemetryError = nil
         status = nil
         statusAt = nil
+        rejectedMode = nil
         phase = .handshaking
         note(now, "handshake: HELLO sent")
         transmit(.hello, now: now)
@@ -151,7 +155,9 @@ public final class ConfigSession {
     /// Drops values this firmware would reject as out of range (tilt-strike
     /// mode and major/minor scales before 0.5.0).
     private func sendable(_ diff: [(TrillParam, Int)]) -> [(TrillParam, Int)] {
-        supportsStrikes ? diff : diff.filter { !$0.0.requiresStrikes($0.1) }
+        let ok = supportsStrikes ? diff : diff.filter { !$0.0.requiresStrikes($0.1) }
+        guard let r = rejectedMode else { return ok }
+        return ok.filter { !($0.0 == .mode && $0.1 == r) }
     }
 
     /// Request a parameter set. Only differences from the acknowledged set
@@ -293,6 +299,9 @@ public final class ConfigSession {
             var text = "\(p.request.title): device error \(code) (\(c?.summary ?? "unknown"))"
             if c == .outOfRange || c == .unknownParam || c == .duplicateParam {
                 text += ", parameter \(TrillParam(rawValue: detail).map { $0.key } ?? String(detail))"
+            }
+            if c == .outOfRange, detail == TrillParam.mode.rawValue, case let .setConfig(v) = p.request, let m = v[.mode] {
+                rejectedMode = m
             }
             note(now, text, error: true)
             if Self.isTelemetry(p.request) { telemetryError = text }
