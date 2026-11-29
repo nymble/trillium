@@ -21,9 +21,11 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod bell;
 pub mod engine;
 pub mod midi;
 
+pub use bell::BellStats;
 pub use engine::{
     classify_strike, Axis, CcMap, CcSource, Config, Engine, Mode, MotionSample, PitchMode, Scale,
     Stats, StrikeDirection, TouchSample,

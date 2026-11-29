@@ -96,7 +96,7 @@ Page 1 (firmware 0.4.0+):
 
 | ID | Parameter | Range | Default |
 |---|---|---|---|
-| 14 | Mode: 0 touch strip, 1 tilt notes, 2 theremin, 3 tilt + strike (0.5.0) | 0–3 | 0 |
+| 14 | Mode: 0 touch strip, 1 tilt notes, 2 theremin, 3 tilt + strike (0.5.0), 4 bell (unreleased) | 0–4 | 0 |
 | 15 | Controller A source (below) | 0–7 | 1 rotation |
 | 16 | Controller A CC number | 1–119 | 74 |
 | 17 | Controller B source | 0–7 | 2 pitch forward |

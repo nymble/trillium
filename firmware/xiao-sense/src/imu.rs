@@ -196,6 +196,7 @@ pub async fn imu_task(
                                     gyro_dps: frame.gyro_dps,
                                     tap: frame.tap,
                                     tap_dir: frame.tap_dir,
+                                    accel_hp_g: frame.accel_hp_g,
                                 },
                             );
                             (e.config().tap_threshold_g, e.config().tap_cooldown_us)
