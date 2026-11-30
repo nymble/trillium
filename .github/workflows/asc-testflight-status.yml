@@ -27,12 +27,6 @@ jobs:
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
           ASC_APP_ID: "6836153137"
           FIX: "0"
-          INVITE_INTERNAL: "1"
-          ASC_INVITE_EMAIL: ${{ secrets.ASC_INVITE_EMAIL }}
-          ASC_INVITE_FIRST: ${{ secrets.ASC_INVITE_FIRST }}
-          ASC_INVITE_LAST: ${{ secrets.ASC_INVITE_LAST }}
-          ASC_INVITE_ROLE: "MARKETING"
-          ASC_INVITE_BUNDLES: "com.m-of-n.weft"
           EXTERNAL_GROUP: "Trillium"
           BUILD: "9"
           WHAT_TO_TEST: "0.8.0 r9: Bell, one playable instrument. First, with Trillium on USB, use Settings > Firmware > Reinstall firmware 0.8.0. Then Presets > Bell instrument > Open Bell, hold Trillium level and tap Set level (E4 shows). Roll chooses one of five notes, a strike or tap plays it, harder is louder, face down mutes. 10-minute test: 20 called notes; C D E G A G E D C at 60 then 90 bpm; 8 eighth notes on E; soft, medium and hard strikes (Test counters); 60 s holding still, count any false notes; face down mutes. Other configurations and the instrument view are unchanged. Also includes the r8 MIDI fixes."
