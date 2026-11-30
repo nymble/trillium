@@ -6,8 +6,13 @@ masked because Actions logs on this repository are public.
 
 Env: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (PEM or base64), ASC_APP_ID,
      FIX=1 to apply safe fixes, BUILD=<number> to target, WHAT_TO_TEST.
+     INVITE_INTERNAL=1 plus ASC_INVITE_EMAIL, ASC_INVITE_FIRST,
+     ASC_INVITE_LAST to invite an App Store Connect user (least role
+     that can be an internal tester) and add them to internal TestFlight
+     groups. ASC_INVITE_ROLE (default MARKETING), ASC_INVITE_BUNDLES
+     (comma-separated extra bundle ids, default com.m-of-n.weft).
 """
-import base64, json, os, sys, time, urllib.request, urllib.error
+import base64, json, os, sys, time, urllib.parse, urllib.request, urllib.error
 import jwt
 
 API = "https://api.appstoreconnect.apple.com"
@@ -52,6 +57,14 @@ def mask(email):
         return email
     u, d = email.split("@", 1)
     return u[:1] + "***@" + d
+
+
+def same_email(a, b):
+    return (a or "").strip().lower() == (b or "").strip().lower()
+
+
+def summarize_errors(payload):
+    return payload.get("errors", "")
 
 
 app = os.environ["ASC_APP_ID"]
@@ -172,6 +185,17 @@ if fix:
     print("== Builds after fixes")
     show()
 
+print("== Apps")
+s, apps_resp = call("GET", "/v1/apps?limit=50")
+apps_by_bundle = {}
+if s != 200:
+    print("  apps:", s, summarize_errors(apps_resp))
+else:
+    for x in apps_resp.get("data", []):
+        a = x["attributes"]
+        apps_by_bundle[a.get("bundleId")] = x
+        print(f"  {a.get('name')} bundle={a.get('bundleId')} id={x['id']}")
+
 print("== Team users (masked)")
 s, u = call("GET", "/v1/users?limit=50")
 for x in u.get("data", []):
@@ -181,3 +205,163 @@ s, inv = call("GET", "/v1/userInvitations?limit=50")
 for x in inv.get("data", []):
     a = x["attributes"]
     print(f"  pending invite {mask(a.get('email'))} roles={a.get('roles')} expires={a.get('expirationDate')}")
+
+
+def pick_internal_group(app_id, preferred_name):
+    s, groups = call("GET", f"/v1/apps/{app_id}/betaGroups?limit=50")
+    if s != 200:
+        print(f"    beta groups for {app_id}: {s} {summarize_errors(groups)}")
+        return None, []
+    internals = []
+    for g in groups.get("data", []):
+        a = g["attributes"]
+        print(f"    group {a.get('name')}: internal={a.get('isInternalGroup')} allBuilds={a.get('hasAccessToAllBuilds')}")
+        if a.get("isInternalGroup"):
+            internals.append((g["id"], a.get("name") or ""))
+    if preferred_name:
+        for gid, name in internals:
+            if name == preferred_name:
+                return (gid, name), internals
+    if len(internals) == 1:
+        return internals[0], internals
+    for gid, name in internals:
+        if "internal" in name.lower():
+            return (gid, name), internals
+    return (internals[0] if internals else None), internals
+
+
+def tester_in_group(gid, email):
+    s, t = call("GET", f"/v1/betaGroups/{gid}/betaTesters?limit=200")
+    if s != 200:
+        print(f"    list testers: {s} {summarize_errors(t)}")
+        return False, None
+    for x in t.get("data", []):
+        if same_email(x["attributes"].get("email"), email):
+            return True, x["id"]
+    return False, None
+
+
+def find_beta_tester(email):
+    q = urllib.parse.quote(email)
+    s, bt = call("GET", f"/v1/betaTesters?filter[email]={q}&limit=10")
+    if s != 200:
+        print(f"    find tester: {s} {summarize_errors(bt)}")
+        return None
+    testers = bt.get("data", [])
+    return testers[0]["id"] if testers else None
+
+
+def add_to_internal_group(label, app_id, email, first, last, preferred_name):
+    print(f"  {label}")
+    picked, internals = pick_internal_group(app_id, preferred_name)
+    if not picked:
+        print("    no internal group found")
+        return
+    gid, gname = picked
+    print(f"    using internal group {gname}")
+    present, tester_id = tester_in_group(gid, email)
+    if present:
+        print("    already in the group")
+        return
+    tester_id = find_beta_tester(email)
+    if tester_id:
+        s, r = call("POST", f"/v1/betaGroups/{gid}/relationships/betaTesters",
+                    {"data": [{"type": "betaTesters", "id": tester_id}]})
+        print(f"    add existing tester -> {s} {summarize_errors(r)}")
+        return
+    s, r = call("POST", "/v1/betaTesters", {"data": {
+        "type": "betaTesters",
+        "attributes": {"email": email, "firstName": first, "lastName": last},
+        "relationships": {
+            "betaGroups": {"data": [{"type": "betaGroups", "id": gid}]},
+            "apps": {"data": [{"type": "apps", "id": app_id}]},
+        },
+    }})
+    print(f"    create tester in group -> {s} {summarize_errors(r)}")
+
+
+if os.environ.get("INVITE_INTERNAL") == "1":
+    print("== Invite internal tester")
+    email = os.environ.get("ASC_INVITE_EMAIL", "").strip()
+    first = os.environ.get("ASC_INVITE_FIRST", "").strip()
+    last = os.environ.get("ASC_INVITE_LAST", "").strip()
+    role = os.environ.get("ASC_INVITE_ROLE", "MARKETING").strip() or "MARKETING"
+    extra_bundles = [b.strip() for b in os.environ.get("ASC_INVITE_BUNDLES", "com.m-of-n.weft").split(",") if b.strip()]
+    if not email or not first or not last:
+        print("  missing ASC_INVITE_EMAIL, ASC_INVITE_FIRST or ASC_INVITE_LAST")
+        sys.exit(1)
+    print(f"  target {mask(email)} role={role}")
+
+    visible = [app]
+    extra_apps = []
+    for bundle in extra_bundles:
+        rec = apps_by_bundle.get(bundle)
+        if rec:
+            print(f"  extra app {rec['attributes'].get('name')} bundle={bundle} id={rec['id']}")
+            visible.append(rec["id"])
+            extra_apps.append(rec)
+        else:
+            print(f"  extra app not found for bundle {bundle}")
+
+    already_user = False
+    already_invite = False
+    s, users = call("GET", "/v1/users?limit=200")
+    if s != 200:
+        print("  users:", s, summarize_errors(users))
+    else:
+        for x in users.get("data", []):
+            if same_email(x["attributes"].get("username"), email):
+                already_user = True
+                a = x["attributes"]
+                print(f"  already a user {mask(email)} roles={a.get('roles')} allApps={a.get('allAppsVisible')}")
+    s, invitations = call("GET", "/v1/userInvitations?limit=200")
+    if s != 200:
+        print("  invitations:", s, summarize_errors(invitations))
+    else:
+        for x in invitations.get("data", []):
+            if same_email(x["attributes"].get("email"), email):
+                already_invite = True
+                a = x["attributes"]
+                print(f"  pending invite already {mask(email)} roles={a.get('roles')} expires={a.get('expirationDate')}")
+
+    if not already_user and not already_invite:
+        body = {"data": {
+            "type": "userInvitations",
+            "attributes": {
+                "email": email,
+                "firstName": first,
+                "lastName": last,
+                "roles": [role],
+                "allAppsVisible": False,
+                "provisioningAllowed": False,
+            },
+            "relationships": {
+                "visibleApps": {"data": [{"type": "apps", "id": i} for i in visible]},
+            },
+        }}
+        s, r = call("POST", "/v1/userInvitations", body)
+        attrs = (r.get("data") or {}).get("attributes", {})
+        print(f"  user invitation -> {s} roles={attrs.get('roles')} allApps={attrs.get('allAppsVisible')} "
+              f"expires={attrs.get('expirationDate')} errors={summarize_errors(r)}")
+        if s not in (200, 201) and role != "DEVELOPER":
+            print("  retrying invitation with DEVELOPER role")
+            body["data"]["attributes"]["roles"] = ["DEVELOPER"]
+            s, r = call("POST", "/v1/userInvitations", body)
+            attrs = (r.get("data") or {}).get("attributes", {})
+            print(f"  user invitation (DEVELOPER) -> {s} roles={attrs.get('roles')} "
+                  f"expires={attrs.get('expirationDate')} errors={summarize_errors(r)}")
+
+    add_to_internal_group("Trillium Sense", app, email, first, last, "Trillium internal")
+    for rec in extra_apps:
+        name = rec["attributes"].get("name") or rec["id"]
+        add_to_internal_group(name, rec["id"], email, first, last, None)
+
+    print("== Team users after invite (masked)")
+    s, u = call("GET", "/v1/users?limit=50")
+    for x in u.get("data", []):
+        a = x["attributes"]
+        print(f"  user {mask(a.get('username'))} roles={a.get('roles')} allApps={a.get('allAppsVisible')}")
+    s, inv = call("GET", "/v1/userInvitations?limit=50")
+    for x in inv.get("data", []):
+        a = x["attributes"]
+        print(f"  pending invite {mask(a.get('email'))} roles={a.get('roles')} expires={a.get('expirationDate')}")
