@@ -224,9 +224,18 @@ def pick_internal_group(app_id, preferred_name):
                 return (gid, name), internals
     if len(internals) == 1:
         return internals[0], internals
+    named = []
     for gid, name in internals:
-        if "internal" in name.lower():
-            return (gid, name), internals
+        lower = name.lower()
+        if "@" in name:
+            continue
+        if lower == "testers" or "internal" in lower:
+            named.append((gid, name))
+    if named:
+        for gid, name in named:
+            if name.lower() == "testers":
+                return (gid, name), internals
+        return named[0], internals
     return (internals[0] if internals else None), internals
 
 
@@ -274,10 +283,22 @@ def add_to_internal_group(label, app_id, email, first, last, preferred_name):
         "attributes": {"email": email, "firstName": first, "lastName": last},
         "relationships": {
             "betaGroups": {"data": [{"type": "betaGroups", "id": gid}]},
-            "apps": {"data": [{"type": "apps", "id": app_id}]},
         },
     }})
     print(f"    create tester in group -> {s} {summarize_errors(r)}")
+    if s not in (200, 201):
+        s2, r2 = call("POST", "/v1/betaTesters", {"data": {
+            "type": "betaTesters",
+            "attributes": {"email": email, "firstName": first, "lastName": last},
+        }})
+        print(f"    create tester without group -> {s2} {summarize_errors(r2)}")
+        tester_id = (r2.get("data") or {}).get("id") or find_beta_tester(email)
+        if tester_id:
+            s3, r3 = call("POST", f"/v1/betaGroups/{gid}/relationships/betaTesters",
+                          {"data": [{"type": "betaTesters", "id": tester_id}]})
+            print(f"    add created tester to group -> {s3} {summarize_errors(r3)}")
+    present, _ = tester_in_group(gid, email)
+    print(f"    in group after attempts: {present}")
 
 
 if os.environ.get("INVITE_INTERNAL") == "1":
@@ -354,7 +375,8 @@ if os.environ.get("INVITE_INTERNAL") == "1":
     add_to_internal_group("Trillium Sense", app, email, first, last, "Trillium internal")
     for rec in extra_apps:
         name = rec["attributes"].get("name") or rec["id"]
-        add_to_internal_group(name, rec["id"], email, first, last, None)
+        preferred = "Testers" if "weft" in (rec["attributes"].get("bundleId") or "").lower() else None
+        add_to_internal_group(name, rec["id"], email, first, last, preferred)
 
     print("== Team users after invite (masked)")
     s, u = call("GET", "/v1/users?limit=50")
