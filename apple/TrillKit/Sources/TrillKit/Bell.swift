@@ -93,8 +93,9 @@ public struct BellScore: Equatable, Sendable {
     public private(set) var lastNote: Int?
     public private(set) var lastVelocity: Int?
     public private(set) var lastTime: Double?
-    /// Note-ons closer than this to the previous one (likely double triggers).
-    public static let doubleWindow = 0.06
+    /// Note-ons closer than this to the previous one (likely double
+    /// triggers: a rebound arrives 80–250 ms after the strike).
+    public static let doubleWindow = 0.15
     public private(set) var doubles = 0
 
     public init() {}
@@ -110,4 +111,67 @@ public struct BellScore: Equatable, Sendable {
     }
 
     public mutating func reset() { self = BellScore() }
+}
+
+/// What the Bell screen shows, reduced to the resolution it draws (whole
+/// degrees, 40 meter steps) so identical states can be skipped.
+public struct BellDisplayState: Equatable, Sendable {
+    public var zone: Int?
+    public var muted = false
+    /// Roll from level, whole degrees; nil without motion data.
+    public var roll: Int?
+    /// Live push against the meter scale, 0...BellFollower.pushSteps.
+    public var push = 0
+
+    public init() {}
+}
+
+/// Follows telemetry for the Bell screen: the level the player set, the
+/// firmware-style tracker, and the reduced display state. `update` returns
+/// true only when what is drawn changes, so the screen redraws on change
+/// instead of on every frame.
+public struct BellFollower: Sendable {
+    public static let pushSteps = 40
+    public private(set) var levelPitch = 0.0
+    public private(set) var levelRoll = 0.0
+    public private(set) var tracker = BellTracker()
+    public private(set) var state = BellDisplayState()
+
+    public init() {}
+
+    public mutating func setLevel(pitch: Double, roll: Double) {
+        levelPitch = pitch
+        levelRoll = roll
+        tracker.reset()
+    }
+
+    public mutating func reset() { self = BellFollower() }
+
+    /// One frame: board pitch/roll (degrees), acceleration (g), threshold (cg).
+    @discardableResult
+    public mutating func update(pitch: Double, roll rawRoll: Double, accel: [Double], thresholdCg: Int) -> Bool {
+        var roll = rawRoll - levelRoll
+        if roll > 180 { roll -= 360 } else if roll < -180 { roll += 360 }
+        tracker.update(roll: roll, pitch: pitch - levelPitch, rawRoll: rawRoll)
+        var next = BellDisplayState()
+        next.zone = tracker.zone
+        next.muted = tracker.muted
+        next.roll = Int(roll.rounded())
+        let mag = accel.count == 3 ? (accel[0] * accel[0] + accel[1] * accel[1] + accel[2] * accel[2]).squareRoot() : 1
+        let full = Double(thresholdCg) / 100 + Bell.fullG
+        let x = max(0, min(1, (mag - 1) / max(0.1, full)))
+        next.push = Int((x * Double(Self.pushSteps)).rounded())
+        guard next != state else { return false }
+        state = next
+        return true
+    }
+
+    /// Motion data stopped (or is invalid).
+    @discardableResult
+    public mutating func noMotion() -> Bool {
+        guard state.roll != nil || state.push != 0 else { return false }
+        state.roll = nil
+        state.push = 0
+        return true
+    }
 }

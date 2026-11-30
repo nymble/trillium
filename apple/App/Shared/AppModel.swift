@@ -106,11 +106,13 @@ final class AppModel: ObservableObject {
     // only shows the selected note and the strikes it saw.
     @Published var showBell = false
     /// The Bell screen is on screen (telemetry at the Bell rate).
-    @Published var bellVisible = false
-    @Published var bellTracker = BellTracker()
-    @Published var bellScore = BellScore()
-    /// Pitch and roll taken as level with Set level (the board keeps its own copy).
-    var bellLevel = (pitch: 0.0, roll: 0.0)
+    @Published var bellVisible = false { didSet { if !bellVisible, !sensorsPaused { telemetry = liveTelemetry } } }
+    /// What the Bell screen draws. A separate object, so following the
+    /// board at 50 Hz redraws only the Bell screen, and only on change.
+    let bellDisplay = BellDisplay()
+    /// Level, tracker and reduced display state (AppModel+Bell.swift).
+    var bellFollower = BellFollower()
+    var bellFramesSeen = 0
 
     // Navigation
     @Published var tab: AppTab = .home
@@ -480,7 +482,9 @@ final class AppModel: ObservableObject {
         let (frames, lost) = telemetryBuffer.drain()
         if !frames.isEmpty || lost > 0 {
             liveTelemetry.apply(frames, dropped: lost)
-            if !sensorsPaused { telemetry = liveTelemetry }
+            // The Bell screen follows liveTelemetry itself; publishing the
+            // whole window would redraw every view on every tick.
+            if !sensorsPaused, !(bellVisible && !sensorsVisible) { telemetry = liveTelemetry }
         }
         if sensorsVisible { clock = MIDIClient.now() }
         let pending = session.pending
@@ -489,6 +493,8 @@ final class AppModel: ObservableObject {
                                   : bellVisible ? Self.bellTelemetryRateHz
                                   : sensorsVisible && sensorsLive ? telemetryRateHz : hardwareVisible ? 10 : nil, now: now)
         if bellVisible { bellTick() }
+        let pauseAppNotes = bellActive
+        if instrument.paused != pauseAppNotes { instrument.paused = pauseAppNotes }
         instrumentTick()
         session.maintainStatus(now: now)
         if now - lastUSBScan > 1 {
@@ -516,7 +522,7 @@ final class AppModel: ObservableObject {
         for e in events {
             guard case let .noteOn(ch, note, vel) = e.message, vel > 0 else { continue }
             if mode == .bell, Int(ch) == cfg[.channel] {
-                bellScore.noteOn(note: Int(note), velocity: Int(vel), time: e.hostTime)
+                bellDisplay.score.noteOn(note: Int(note), velocity: Int(vel), time: e.hostTime)
             }
             if strikeMode, Int(ch) == cfg[.channel] {
                 lastHit = Hit(direction: nil, note: Int(note), velocity: Int(vel), time: e.hostTime)
@@ -535,8 +541,7 @@ final class AppModel: ObservableObject {
     /// about the old one and, when a board is there, read HELLO again.
     private func boardChanged() {
         mic.disconnect()
-        bellLevel = (0, 0)
-        bellTracker.reset()
+        bellFollower.reset()
         resetSensors()
         deviceChanges.forgetBoot()
         if session.phase != .disconnected {

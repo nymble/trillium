@@ -180,6 +180,8 @@ Example, *Strum chords* preset (C major from C4, 8 zones, 4 directions): rolled 
 | Strike | A tap or short strike: the high-passed acceleration crosses parameter 24 (onset), its peak over the next 4 ms (or until it halves) sets the velocity: parameter 7 at the threshold up to 127 at threshold + 3 g, curve 0.6. The note is sent at most 4 ms after the onset. |
 | Latch | The strike plays the note selected 30 ms before its onset, so the wrist movement of the strike cannot change the note. |
 | Re-arm | The signal must fall below half the threshold and parameter 25 (minimum interval) must pass: rebounds and ringing don't retrigger. |
+| Rebound bar | For 120 ms after a strike's onset a new onset must reach half that strike's peak; the bar then falls to the plain threshold by 250 ms. The wrist stopping a hand-held strike gives a smaller second bump, often after the board has rolled into the next zone; without the bar it played a second, different note. |
+| One note at a time | Each strike ends the sounding Bell note before the new note on (same USB packet), so Bell never sends overlapping notes. A ringing synth patch can still let the previous note's tail overlap. |
 | Guard | An onset while the board rolls faster than 400°/s is a selection move, not a strike. |
 | Repeat | Every strike ends the sounding note and plays the new one, the same note included. A note lasts parameter 38. |
 | Mute | Face down (roll past 120°) ends the note at once and silences strikes until the board is back within 60°. |
@@ -194,5 +196,7 @@ from C4 and motion CCs off. **Open Bell** shows the selected note, the five
 zones with a roll needle, a strike meter and the last velocity, a Key picker
 (C4–B4, sets `baseNote`) and **Set level** (sends `zeroOrientation`). The
 screen follows telemetry at 50 Hz while open; the board plays with the screen
-closed. Firmware without mode 4 answers OUT_OF_RANGE: the app then stops
+closed, and redraws only when what it shows changes. While the board plays Bell,
+the app's own instrument (App-generated MIDI from the instrument view) sends
+no notes, so one strike is one note. Firmware without mode 4 answers OUT_OF_RANGE: the app then stops
 sending mode 4 to that board and points to Settings › Firmware.

@@ -11,24 +11,24 @@ import TrillKit
 
 struct BellView: View {
     @EnvironmentObject var model: AppModel
-    @State private var showCounters = false
 
     var body: some View {
         let cfg = model.bellConfig
-        let notes = Bell.notes(cfg)
-        let zone = model.bellTracker.zone
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 statusLine
                 if !model.bellActive || model.bellNeedsFirmware { setupCard }
-                bigNote(notes: notes, zone: zone)
-                BellZones(notes: notes, zone: zone, roll: currentRoll, muted: model.bellTracker.muted)
-                    .frame(height: 96)
-                BellMeter(push: model.bellPush, threshold: threshold(cfg), score: model.bellScore, clock: model.clock)
+                // Live part: observes only BellDisplay, which changes when
+                // what is drawn changes (not once per telemetry frame).
+                BellLive(display: model.bellDisplay, notes: Bell.notes(cfg), threshold: threshold(cfg))
                 controls(cfg)
                 Text("Roll to choose, strike or tap to play, harder for louder. Turn face down to mute.")
                     .font(.callout).foregroundStyle(.secondary)
-                counters
+                if model.bellActive, model.instrumentMIDIOn {
+                    Text("App-generated MIDI (instrument view) sends no notes while Bell plays, so each strike is one note.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                BellCounters(display: model.bellDisplay)
             }
             .frame(maxWidth: 560)
             .frame(maxWidth: .infinity)
@@ -41,13 +41,6 @@ struct BellView: View {
         #endif
         .onAppear { model.bellVisible = true }
         .onDisappear { model.bellVisible = false }
-    }
-
-    private var currentRoll: Double? {
-        guard let f = model.telemetry.latest, f.imuValid else { return nil }
-        var r = f.roll - model.bellLevel.roll
-        if r > 180 { r -= 360 } else if r < -180 { r += 360 }
-        return r
     }
 
     private func threshold(_ cfg: DeviceConfig) -> Double {
@@ -90,22 +83,6 @@ struct BellView: View {
         .background(RoundedRectangle(cornerRadius: 20).fill(Color.Trillium.graphite))
     }
 
-    private func bigNote(notes: [Int], zone: Int?) -> some View {
-        let note = zone.map { notes[$0] }
-        let name = note.map { NoteName.name(UInt8($0)) } ?? "–"
-        let letter = String(name.prefix { !$0.isNumber })
-        return VStack(spacing: 2) {
-            Text(model.bellTracker.muted ? "Muted" : letter)
-                .font(.system(size: model.bellTracker.muted ? 56 : 120, weight: .semibold, design: .rounded))
-                .foregroundStyle(model.bellTracker.muted ? Color.Trillium.ash : Color.Trillium.warmWhite)
-                .minimumScaleFactor(0.5)
-                .accessibilityLabel(model.bellTracker.muted ? "Muted" : "Selected note \(name)")
-            Text(currentRoll.map { "\(name) · roll \(Int($0.rounded()))°" } ?? "No motion data yet")
-                .font(.callout).foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity)
-    }
-
     private func controls(_ cfg: DeviceConfig) -> some View {
         HStack(spacing: 12) {
             Picker("Key", selection: Binding(get: { cfg[.baseNote] }, set: { model.setBellKey($0) })) {
@@ -120,16 +97,55 @@ struct BellView: View {
             Spacer()
         }
     }
+}
 
-    @ViewBuilder private var counters: some View {
-        DisclosureGroup("Test counters", isExpanded: $showCounters) {
-            let s = model.bellScore
+/// Note name, zones and meter: the only part that follows the board.
+struct BellLive: View {
+    @ObservedObject var display: BellDisplay
+    let notes: [Int]
+    let threshold: Double
+
+    var body: some View {
+        let st = display.state
+        VStack(alignment: .leading, spacing: 18) {
+            bigNote(st)
+            BellZones(notes: notes, zone: st.zone, roll: st.roll.map { Double($0) }, muted: st.muted)
+                .frame(height: 96)
+            BellMeter(push: Double(st.push) / Double(BellFollower.pushSteps), threshold: threshold, score: display.score)
+        }
+    }
+
+    private func bigNote(_ st: BellDisplayState) -> some View {
+        let note = st.zone.map { notes[$0] }
+        let name = note.map { NoteName.name(UInt8($0)) } ?? "–"
+        let letter = String(name.prefix { !$0.isNumber })
+        return VStack(spacing: 2) {
+            Text(st.muted ? "Muted" : letter)
+                .font(.system(size: st.muted ? 56 : 120, weight: .semibold, design: .rounded))
+                .foregroundStyle(st.muted ? Color.Trillium.ash : Color.Trillium.warmWhite)
+                .minimumScaleFactor(0.5)
+                .accessibilityLabel(st.muted ? "Muted" : "Selected note \(name)")
+            Text(st.roll.map { "\(name) · roll \($0)°" } ?? "No motion data yet")
+                .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+/// Optional counters for the 10-minute test.
+struct BellCounters: View {
+    @ObservedObject var display: BellDisplay
+    @State private var expanded = false
+
+    var body: some View {
+        DisclosureGroup("Test counters", isExpanded: $expanded) {
+            let s = display.score
             let bands = s.velocities.reduce(into: [0, 0, 0]) { $0[Bell.band(velocity: $1)] += 1 }
             VStack(alignment: .leading, spacing: 6) {
                 LabeledContent("Strikes", value: "\(s.strikes)")
                 LabeledContent("Close doubles (under \(Int(BellScore.doubleWindow * 1000)) ms)", value: "\(s.doubles)")
                 LabeledContent("Soft / medium / hard", value: "\(bands[0]) / \(bands[1]) / \(bands[2])")
-                Button("Reset counters") { model.bellScore.reset() }.controlSize(.small)
+                Button("Reset counters") { display.score.reset() }.controlSize(.small)
             }
             .font(.callout)
             .padding(.top, 6)
@@ -188,7 +204,6 @@ struct BellMeter: View {
     let push: Double
     let threshold: Double
     let score: BellScore
-    let clock: TimeInterval
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {

@@ -88,6 +88,35 @@ final class BellTests: XCTestCase {
         XCTAssertEqual(Bell.band(velocity: 80), 1)
         XCTAssertEqual(Bell.band(velocity: 100), 2)
     }
+
+    func testFollowerOnlyReportsChangesItDraws() {
+        var f = BellFollower()
+        XCTAssertTrue(f.update(pitch: 0, roll: 0.2, accel: [0, 0, 1], thresholdCg: 50))
+        XCTAssertEqual(f.state.zone, 2)
+        XCTAssertEqual(f.state.roll, 0)
+        // 50 Hz of tremor under half a degree and resting gravity: no redraws.
+        var changes = 0
+        for i in 0..<50 {
+            if f.update(pitch: 0.1, roll: i % 2 == 0 ? 0.3 : -0.3, accel: [0, 0.01, 0.995], thresholdCg: 50) { changes += 1 }
+        }
+        XCTAssertEqual(changes, 0)
+        // A real move redraws; the zone follows with hysteresis.
+        XCTAssertTrue(f.update(pitch: 0, roll: 11, accel: [0, 0, 1], thresholdCg: 50))
+        XCTAssertEqual(f.state.zone, 3)
+        // Level offset: the set pose reads as 0°, the middle note.
+        f.setLevel(pitch: 5, roll: 20)
+        f.update(pitch: 5, roll: 20.4, accel: [0, 0, 1], thresholdCg: 50)
+        XCTAssertEqual(f.state.roll, 0)
+        XCTAssertEqual(f.state.zone, 2)
+        // A push shows on the meter; face down mutes.
+        XCTAssertTrue(f.update(pitch: 5, roll: 20, accel: [0, 0, 2.75], thresholdCg: 50))
+        XCTAssertEqual(f.state.push, 20)
+        f.update(pitch: 0, roll: 170, accel: [0, 0, -1], thresholdCg: 50)
+        XCTAssertTrue(f.state.muted)
+        XCTAssertTrue(f.noMotion())
+        XCTAssertNil(f.state.roll)
+        XCTAssertFalse(f.noMotion())
+    }
 }
 
 extension SessionTests {
