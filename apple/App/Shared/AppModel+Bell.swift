@@ -2,10 +2,21 @@
 //
 // Bell (firmware mode 4, docs/midi-mapping.md): choosing the configuration,
 // the key, Set level, and following the selected note from telemetry. The
-// board decides what plays; nothing here sends notes.
+// board decides what plays; nothing here sends notes. While the board plays
+// Bell, the app's own instrument notes are paused (AppModel.tick), so one
+// strike is one note.
 
 import Foundation
 import TrillKit
+
+/// What the Bell screen draws. Only BellView observes it; it changes when
+/// the drawn state changes (whole degrees, meter steps, zone, mute) or a
+/// note-on arrives, never once per telemetry frame.
+@MainActor
+final class BellDisplay: ObservableObject {
+    @Published var state = BellDisplayState()
+    @Published var score = BellScore()
+}
 
 extension AppModel {
     /// Telemetry rate while the Bell screen is open (only for the display).
@@ -27,7 +38,7 @@ extension AppModel {
     func useBell() {
         guard let p = bellPreset else { return }
         use(p.config)
-        bellScore.reset()
+        bellDisplay.score.reset()
     }
 
     /// Move Bell to another key (base note); the five notes follow.
@@ -41,8 +52,9 @@ extension AppModel {
     /// Take the current orientation as level, on the board and on screen.
     func setBellLevel() {
         perform(.zeroOrientation)
-        if let f = liveTelemetry.latest, f.imuValid { bellLevel = (f.pitch, f.roll) }
-        bellTracker.reset()
+        if let f = liveTelemetry.latest, f.imuValid { bellFollower.setLevel(pitch: f.pitch, roll: f.roll) }
+        bellFramesSeen = -1
+        bellTick()
     }
 
     func openFirmware() {
@@ -50,23 +62,19 @@ extension AppModel {
         tab = .settings
     }
 
-    /// Follow the latest frame (called from the UI timer while visible).
+    /// Follow the newest frame (from the 30 Hz UI timer while the screen is
+    /// open). Publishes only when the drawn state changes.
     func bellTick() {
-        guard let f = liveTelemetry.latest, f.imuValid else { return }
-        var roll = f.roll - bellLevel.roll
-        if roll > 180 { roll -= 360 } else if roll < -180 { roll += 360 }
-        var t = bellTracker
-        t.update(roll: roll, pitch: f.pitch - bellLevel.pitch, rawRoll: f.roll)
-        if t != bellTracker { bellTracker = t }
-    }
-
-    /// Strength of the current push, 0...1 against the strike threshold
-    /// scale: |a| above 1 g, from the latest frame (display only; the board
-    /// measures strikes at 833 Hz).
-    var bellPush: Double {
-        guard let f = liveTelemetry.latest, f.imuValid else { return 0 }
-        let a = f.accel
-        let mag = (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).squareRoot()
-        return max(0, min(1, (mag - 1) / (Double(bellConfig[.tapThresholdCg]) / 100 + Bell.fullG)))
+        let n = liveTelemetry.framesReceived
+        guard n != bellFramesSeen else { return }
+        bellFramesSeen = n
+        let changed: Bool
+        if let f = liveTelemetry.latest, f.imuValid {
+            changed = bellFollower.update(pitch: f.pitch, roll: f.roll, accel: f.accel,
+                                          thresholdCg: bellConfig[.tapThresholdCg])
+        } else {
+            changed = bellFollower.noMotion()
+        }
+        if changed { bellDisplay.state = bellFollower.state }
     }
 }
