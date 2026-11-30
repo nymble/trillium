@@ -19,6 +19,12 @@
 //!   with a velocity taken from that peak. The detector re-arms once the
 //!   signal falls below [`REARM_FRACTION`] of the threshold and the minimum
 //!   interval has passed, which rejects rebounds and ringing.
+//! * **Rebound.** For [`REBOUND_HOLD_US`] after a strike an onset must
+//!   reach [`REBOUND_FRACTION`] of that strike's peak, then the bar falls
+//!   to the plain threshold by [`REBOUND_END_US`]. A hand-held strike
+//!   often has a second, smaller bump when the wrist stops the board; it
+//!   used to play a second note (often a different one, as the board had
+//!   rolled), which sounded like a chord with a ringing patch.
 //! * **Guard.** An onset while the board is rolling faster than
 //!   [`SELECT_GUARD_DPS`] is a selection move, not a strike.
 //! * **Mute.** Face down (|roll| past [`MUTE_ON_DEG`]) ends the note and
@@ -44,6 +50,12 @@ pub const LATCH_US: u32 = 30_000;
 pub const PEAK_WINDOW_US: u32 = 4_000;
 /// Re-arm once the signal is below this fraction of the threshold.
 pub const REARM_FRACTION: f32 = 0.5;
+/// Fraction of the last strike's peak a new onset needs during the hold.
+pub const REBOUND_FRACTION: f32 = 0.5;
+/// Full rebound bar for this long after a strike's onset, µs.
+pub const REBOUND_HOLD_US: u32 = 120_000;
+/// The rebound bar has fallen to the plain threshold by then, µs.
+pub const REBOUND_END_US: u32 = 250_000;
 /// Roll rate (deg/s) on the sample before the onset above which the onset
 /// is a selection move.
 pub const SELECT_GUARD_DPS: f32 = 400.0;
@@ -105,6 +117,8 @@ pub struct BellStats {
     pub latched: u32,
     /// Zone changes.
     pub zone_changes: u32,
+    /// Onsets below the rebound bar after a strike (not played).
+    pub rebounds: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -123,6 +137,9 @@ pub struct Bell {
     muted: bool,
     last_roll_rate: f32,
     detector: Detector,
+    /// Onset time and peak of the last strike that played.
+    last_strike: Option<(u32, f32)>,
+    prev_hp: f32,
     stats: BellStats,
 }
 
@@ -174,12 +191,15 @@ impl Bell {
             muted: false,
             last_roll_rate: 0.0,
             detector: Detector::Armed,
+            last_strike: None,
+            prev_hp: 0.0,
             stats: BellStats {
                 strikes: 0,
                 guarded: 0,
                 muted: 0,
                 latched: 0,
                 zone_changes: 0,
+                rebounds: 0,
             },
         }
     }
@@ -213,6 +233,23 @@ impl Bell {
             self.prev_zone
         } else {
             self.zone
+        }
+    }
+
+    /// Smallest onset accepted at `t` after the last strike, g (0 when
+    /// there is no rebound bar).
+    pub fn rebound_bar(&self, t: u32) -> f32 {
+        let Some((t0, peak)) = self.last_strike else {
+            return 0.0;
+        };
+        let dt = t.wrapping_sub(t0);
+        let full = REBOUND_FRACTION * peak;
+        if dt < REBOUND_HOLD_US {
+            full
+        } else if dt < REBOUND_END_US {
+            full * (REBOUND_END_US - dt) as f32 / (REBOUND_END_US - REBOUND_HOLD_US) as f32
+        } else {
+            0.0
         }
     }
 
@@ -259,9 +296,21 @@ impl Bell {
         let hp = i.accel_hp_g;
         let rate_before = self.last_roll_rate;
         self.last_roll_rate = i.roll_rate_dps;
+        let hp_before = self.prev_hp;
+        self.prev_hp = hp;
+        if let Some((t0, _)) = self.last_strike {
+            if t.wrapping_sub(t0) >= REBOUND_END_US {
+                self.last_strike = None;
+            }
+        }
         match self.detector {
             Detector::Armed => {
-                if hp >= thr {
+                let bar = self.rebound_bar(t);
+                if hp >= thr && hp < bar {
+                    if hp_before < thr {
+                        self.stats.rebounds = self.stats.rebounds.wrapping_add(1);
+                    }
+                } else if hp >= thr {
                     if !armed {
                         self.detector = Detector::Refractory { t0: t };
                     } else if self.muted {
@@ -286,6 +335,7 @@ impl Bell {
                 if t.wrapping_sub(t0) >= PEAK_WINDOW_US || hp < 0.5 * peak {
                     self.detector = Detector::Refractory { t0 };
                     if !self.muted {
+                        self.last_strike = Some((t0, peak));
                         self.stats.strikes = self.stats.strikes.wrapping_add(1);
                         event = Some(Event::Strike {
                             zone,

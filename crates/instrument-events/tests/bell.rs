@@ -312,6 +312,82 @@ fn rebound_and_ringing_do_not_retrigger() {
     assert_eq!(ons(&r2.take()).len(), 1);
 }
 
+/// Never two Bell notes at once: every note on comes after the previous
+/// note's off.
+fn assert_monophonic(v: &[(u32, MidiMessage)]) {
+    let mut sounding: Option<u8> = None;
+    for (t, m) in v {
+        match *m {
+            MidiMessage::NoteOn { note, .. } => {
+                assert!(
+                    sounding.is_none(),
+                    "note {note} on at {t} while {sounding:?} sounds"
+                );
+                sounding = Some(note);
+            }
+            MidiMessage::NoteOff { note, .. } => {
+                assert_eq!(sounding, Some(note), "off for a note that is not sounding");
+                sounding = None;
+            }
+            _ => {}
+        }
+    }
+}
+
+#[test]
+fn wrist_rebound_after_a_hard_strike_plays_one_note() {
+    // A hard hand-held strike, the board rolls on into the next zone, and
+    // the wrist stopping it gives a second, smaller bump ~145 ms after the
+    // onset. That bump used to play a second (different) note.
+    let mut r = Rig::new(bell_cfg());
+    r.strike(0.0, 3.0, 3_600);
+    r.hold(pose(12.0), 40_000);
+    r.strike(12.0, 1.0, 6_000);
+    let v = r.take();
+    assert_eq!(
+        ons(&v).iter().map(|x| x.1).collect::<Vec<_>>(),
+        vec![NOTES[2]]
+    );
+    assert_eq!(r.e.bell_stats().rebounds, 1);
+    // A real second strike as strong as half the first plays...
+    let mut r = Rig::new(bell_cfg());
+    r.strike(0.0, 3.0, 3_600);
+    r.hold(pose(12.0), 40_000);
+    r.strike(12.0, 1.8, 3_600);
+    assert_eq!(
+        ons(&r.take()).iter().map(|x| x.1).collect::<Vec<_>>(),
+        vec![NOTES[2], NOTES[3]]
+    );
+    // ...and so does a soft one once the hard one is 250 ms old.
+    let mut r = Rig::new(bell_cfg());
+    r.strike(0.0, 3.0, 3_600);
+    r.hold(pose(0.0), 150_000);
+    r.strike(0.0, 0.7, 3_600);
+    assert_eq!(ons(&r.take()).len(), 2);
+}
+
+#[test]
+fn one_note_at_a_time_across_fast_note_changes() {
+    // Alternate notes every 150 ms with 600 ms notes: each new strike ends
+    // the previous note first (monophonic), in the same sample.
+    let mut r = Rig::new(bell_cfg());
+    let rolls = [0.0, 14.0, -14.0, 28.0, 0.0, -28.0, 14.0, 0.0];
+    for &roll in &rolls {
+        r.hold(pose(roll), 40_000);
+        r.strike(roll, 2.0, 3_600);
+    }
+    r.hold(pose(0.0), 700_000);
+    let v = r.take();
+    assert_eq!(ons(&v).len(), rolls.len());
+    assert_monophonic(&v);
+    assert_eq!(offs(&v).len(), rolls.len());
+    for w in v.windows(2) {
+        if let (MidiMessage::NoteOff { .. }, MidiMessage::NoteOn { .. }) = (w[0].1, w[1].1) {
+            assert_eq!(w[0].0, w[1].0, "off and the next on go out together");
+        }
+    }
+}
+
 #[test]
 fn minimum_interval_and_repeated_notes() {
     let mut r = Rig::new(bell_cfg());
