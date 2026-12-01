@@ -1,4 +1,5 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Paul Lambert
+// SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
 //! Mode 4 (bell, the one playable instrument): zone selection, strike
 //! detection, velocity, latch, guard, mute, and proof that the other modes
 //! are unaffected by the new input field. Synthetic IMU traces at the

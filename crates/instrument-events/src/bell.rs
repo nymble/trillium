@@ -1,4 +1,5 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Paul Lambert
+// SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
 //! [`Mode::Bell`](crate::Mode::Bell): one simple instrument tuned for
 //! controllable playing. Self-contained: nothing here runs in any other
 //! mode, and no other mode reads this state.

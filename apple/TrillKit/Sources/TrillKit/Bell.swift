@@ -1,4 +1,5 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Paul Lambert
+// SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
 //
 // Bell (firmware mode 4): the app side of the one playable instrument. The
 // firmware decides what plays (crates/instrument-events/src/bell.rs); this

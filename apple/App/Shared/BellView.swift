@@ -1,4 +1,5 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Paul Lambert
+// SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
 //
 // Bell screen: the one playable instrument (firmware mode 4). One big note
 // name, the five zone tiles with a roll needle, a strike meter and two
