@@ -16,8 +16,9 @@
 #
 # The archive job runs on macos-26 so the default Xcode is 26.x. Regular
 # CI Apple jobs stay on macos-15 / Xcode 16.4 (unsigned tests, no upload).
-# CURRENT_PROJECT_VERSION is set from github.run_number so a re-upload
-# cannot collide with a build already accepted for 0.8.0.
+# CURRENT_PROJECT_VERSION is the build_number input when given (so 0.8.0 rN
+# is Apple build N), else github.run_number; a re-upload cannot reuse a build
+# number already accepted for 0.8.0.
 name: TestFlight upload (opt-in)
 
 on:
@@ -35,6 +36,11 @@ on:
         description: "Upload to TestFlight with altool (never submits for App Store review). Leave off to export only."
         type: boolean
         default: false
+      build_number:
+        description: "Apple build number (the N in 0.8.0 rN). Empty uses the run number. Must be higher than any build already uploaded for this version."
+        type: string
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -82,7 +88,7 @@ jobs:
     env:
       XCODEGEN_VERSION: 2.45.4
       XCODEGEN_SHA256: 090ec29491aad50aec10631bf6e62253fed733c50f3aab0f5ffc86bc170bdbef
-      CURRENT_PROJECT_VERSION: ${{ github.run_number }}
+      CURRENT_PROJECT_VERSION: ${{ inputs.build_number || github.run_number }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -134,11 +140,15 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
           TRILL_BUNDLE_ID: ${{ secrets.TRILL_BUNDLE_ID }}
-          CURRENT_PROJECT_VERSION: ${{ github.run_number }}
+          CURRENT_PROJECT_VERSION: ${{ inputs.build_number || github.run_number }}
         run: |
           set -euo pipefail
           export TEAM_ID="${APPLE_TEAM_ID:-$IOS_DEVELOPMENT_TEAM}"
-          echo "CURRENT_PROJECT_VERSION=$CURRENT_PROJECT_VERSION (github.run_number)"
+          if ! [[ "$CURRENT_PROJECT_VERSION" =~ ^[1-9][0-9]*$ ]]; then
+            echo "build_number must be a positive integer" >&2
+            exit 1
+          fi
+          echo "CURRENT_PROJECT_VERSION=$CURRENT_PROJECT_VERSION (build_number input, else github.run_number)"
           if [ "${{ inputs.upload }}" = "true" ]; then
             export UPLOAD=1
           fi
