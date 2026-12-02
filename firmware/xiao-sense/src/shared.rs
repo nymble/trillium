@@ -284,6 +284,7 @@ pub static LAST_MOTION: Mutex<CriticalSectionRawMutex, Cell<MotionFrame>> =
         calibrated: false,
         gyro_dps: [0.0; 3],
         tap_dir: [0.0; 3],
+        accel_hp_g: 0.0,
     }));
 
 /// Scaled IMU reading: accel (g), gyro (dps).

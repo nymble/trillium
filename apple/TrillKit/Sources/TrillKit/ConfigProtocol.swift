@@ -147,15 +147,19 @@ public enum TrillAction: UInt8, CaseIterable, Sendable {
 
 /// Values of `TrillParam.mode`.
 public enum SensorMode: Int, CaseIterable, Sendable {
-    /// Needs firmware 0.5.0 (`capStrikes`).
-    public var needsStrikes: Bool { self == .tiltStrike }
+    /// Needs firmware 0.5.0 (`capStrikes`). Bell also needs a firmware that
+    /// has mode 4 (the one bundled with this app); older firmware rejects it.
+    public var needsStrikes: Bool { self == .tiltStrike || self == .bell }
     case touch = 0, tiltNotes, theremin, tiltStrike
+    /// One playable instrument (mode 4, see `Bell`).
+    case bell
     public var title: String {
         switch self {
         case .touch: return "Touch strip + motion controllers"
         case .tiltNotes: return "Tilt notes (scale steps)"
         case .theremin: return "Theremin (continuous tilt pitch)"
         case .tiltStrike: return "Tilt chooses, strike plays"
+        case .bell: return "Bell (one playable instrument)"
         }
     }
     /// Short name for the home screen and pickers.
@@ -165,6 +169,7 @@ public enum SensorMode: Int, CaseIterable, Sendable {
         case .tiltNotes: return "Tilt notes"
         case .theremin: return "Theremin"
         case .tiltStrike: return "Tilt + strike"
+        case .bell: return "Bell"
         }
     }
     /// One sentence on how this mode plays.
@@ -174,6 +179,7 @@ public enum SensorMode: Int, CaseIterable, Sendable {
         case .tiltNotes: return "Tilt forward to start a note, roll left/right to step through a scale, tilt back to stop."
         case .theremin: return "Tilt forward to start a note, roll left/right to glide the pitch smoothly, tilt back to stop."
         case .tiltStrike: return "Roll to choose a note, tilt forward or back for the octave, and strike or tap to play it in time."
+        case .bell: return "Roll to choose one of five notes, then strike or tap to play it; hit harder for louder. Turn face down to mute."
         }
     }
     public var symbol: String {
@@ -182,6 +188,7 @@ public enum SensorMode: Int, CaseIterable, Sendable {
         case .tiltNotes: return "level"
         case .theremin: return "waveform"
         case .tiltStrike: return "music.note"
+        case .bell: return "bell"
         }
     }
 }
@@ -246,7 +253,7 @@ public enum TrillParam: UInt8, CaseIterable, Codable, Sendable {
         case .velocityMin: return 1...127
         case .rotationFullDps: return 30...2000
         case .tiltFullDeg: return 5...90
-        case .mode: return 0...3
+        case .mode: return 0...4
         case .ccASource, .ccBSource: return 0...7
         case .ccANumber, .ccBNumber: return 1...119
         case .ccDeadzone: return 0...50

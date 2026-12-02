@@ -762,6 +762,7 @@ fn midi_report(out: &mut String<OUT_LEN>) {
             instrument_events::Mode::TiltNotes => "tilt-notes",
             instrument_events::Mode::Theremin => "theremin",
             instrument_events::Mode::TiltStrike => "tilt-strike",
+            instrument_events::Mode::Bell => "bell",
         },
         u8::from(c.motion_enabled),
         c.cc_a.control,

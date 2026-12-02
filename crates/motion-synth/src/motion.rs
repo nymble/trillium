@@ -42,6 +42,11 @@ pub struct MotionFrame {
     /// strike against a surface and a stroke stopped in mid-air report the
     /// direction of travel.
     pub tap_dir: [f32; 3],
+    /// High-passed |a| on this sample (g): |a| minus its slow baseline, the
+    /// signal the tap detector thresholds. 0 on the first sample and after
+    /// a gap. Exported for strike detectors downstream; computing it here
+    /// changes nothing about orientation or taps.
+    pub accel_hp_g: f32,
 }
 
 /// Tunables. Defaults suit a hand-held instrument at 416 Hz (firmware 0.5
@@ -192,6 +197,7 @@ impl MotionProcessor {
 
         let mut tap = None;
         let mut tap_dir = [0.0; 3];
+        let mut accel_hp_g = 0.0;
         match dt_us {
             None => {
                 // First sample or gap/clock fault: re-seed from gravity.
@@ -212,6 +218,7 @@ impl MotionProcessor {
 
                 // Tap: |a| above its slow baseline (≈ 20 ms high-pass corner).
                 let hp = a_mag - self.mag_lp;
+                accel_hp_g = hp;
                 self.mag_lp += (dt / (0.05 + dt)) * (a_mag - self.mag_lp);
                 let ready = match self.last_tap_t {
                     Some(t) => s.t_us.saturating_sub(t) >= self.cfg.tap_refractory_us,
@@ -237,6 +244,7 @@ impl MotionProcessor {
             calibrated: self.calib.bias().is_some(),
             gyro_dps: gyro,
             tap_dir,
+            accel_hp_g,
         }
     }
 
@@ -427,6 +435,33 @@ mod tests {
         // Pure integration would give 45°, accel correction pulls back.
         assert!(f.roll_deg > 25.0 && f.roll_deg < 45.0, "{}", f.roll_deg);
         assert!((f.rotation_dps - 90.0).abs() < 1.0);
+    }
+
+    #[test]
+    fn accel_hp_follows_the_tap_signal_without_changing_taps() {
+        // The exported signal is the one the detector thresholds: ~0 at
+        // rest, above the threshold on the tap sample, and every other
+        // output matches what the tap test expects.
+        let mut p = MotionProcessor::new(MotionConfig::default());
+        let mut taps = Vec::new();
+        for i in 0..400u64 {
+            let mut a = [0.0, 0.0, 1.0];
+            if i == 100 || i == 117 || i == 225 {
+                a[2] = 3.0;
+            }
+            let f = p.update(&still(i * DT, a, [0.0; 3]));
+            if i == 0 {
+                assert_eq!(f.accel_hp_g, 0.0);
+            }
+            if let Some(g) = f.tap {
+                assert!(f.accel_hp_g > MotionConfig::default().tap_threshold_g);
+                assert!((g - (f.accel_hp_g - 0.8)).abs() < 1e-6);
+                taps.push(i);
+            } else if !(100..=200).contains(&i) && !(225..=320).contains(&i) {
+                assert!(f.accel_hp_g.abs() < 0.01, "{i}: {}", f.accel_hp_g);
+            }
+        }
+        assert_eq!(taps, vec![100, 225]);
     }
 
     #[test]

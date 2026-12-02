@@ -44,6 +44,7 @@
 
 use heapless::Deque;
 
+use crate::bell::{self, Bell, BellStats};
 use crate::midi::{cc, MidiMessage, BEND_CENTER, BEND_MAX};
 
 /// Capacity of the critical FIFO.
@@ -127,6 +128,15 @@ pub enum Mode {
     /// strike direction adds a chord tone (see [`Engine::voicing_steps`]).
     /// Taps play these notes instead of percussion.
     TiltStrike,
+    /// One simple instrument tuned for controllable playing (wire value 4,
+    /// see [`crate::bell`]): roll picks one of five scale steps from
+    /// `base_note` in 14° zones centred on level (3° hysteresis), and a
+    /// strike plays it on `channel` with velocity from the impact peak, for
+    /// `note_len_us`. Uses `tap_threshold_g`, `tap_cooldown_us`,
+    /// `tap_full_g` and `velocity_min`; percussion, directional strikes and
+    /// flicks are off in this mode. Self-contained: the other modes never
+    /// run its code.
+    Bell,
 }
 
 /// Motion quantity feeding a controller slot. "Forward/back/right/left"
@@ -492,7 +502,7 @@ impl Config {
             Mode::Touch => self.pitch_mode,
             Mode::TiltNotes => PitchMode::Steps,
             Mode::Theremin => PitchMode::Bend,
-            Mode::TiltStrike => PitchMode::Steps,
+            Mode::TiltStrike | Mode::Bell => PitchMode::Steps,
         }
     }
 }
@@ -525,6 +535,9 @@ pub struct MotionSample {
     /// With a tap: unit travel direction `[down, forward, right]` relative
     /// to gravity (`motion_synth` `MotionFrame::tap_dir`); zero if unknown.
     pub tap_dir: [f32; 3],
+    /// High-passed acceleration magnitude on this sample, g (`motion_synth`
+    /// `MotionFrame::accel_hp_g`). Only [`Mode::Bell`] reads it.
+    pub accel_hp_g: f32,
 }
 
 /// Counters for diagnostics.
@@ -700,6 +713,8 @@ pub struct Engine {
     register: i8,
     /// [`Mode::TiltStrike`] sounding note: (channel, note, start time).
     strike_off_at: Option<(u8, u8, u32)>,
+    /// [`Mode::Bell`] state; unused in every other mode.
+    bell: Bell,
     stats: Stats,
 }
 
@@ -758,6 +773,7 @@ impl Engine {
             zone: None,
             register: 0,
             strike_off_at: None,
+            bell: Bell::new(),
             stats: Stats::default(),
         }
     }
@@ -807,6 +823,7 @@ impl Engine {
         self.gesture_release();
         self.strike_release();
         self.zone = None;
+        self.bell.reset();
         let old = self.cfg;
         // Controllers whose number or source changes (or that are switched
         // off) go back to 0 on their old number first, so nothing is left
@@ -1273,7 +1290,11 @@ impl Engine {
         match c.mode {
             Mode::TiltNotes | Mode::Theremin => self.tilt_voice(t, pitch, roll),
             Mode::TiltStrike => self.select(pitch, roll),
-            Mode::Touch => {}
+            Mode::Touch | Mode::Bell => {}
+        }
+        if c.mode == Mode::Bell {
+            self.bell_motion(t, &m, pitch, roll);
+            return;
         }
         if !self.motion_armed {
             return;
@@ -1368,6 +1389,62 @@ impl Engine {
             self.armed = false;
         }
         self.zone = None;
+        self.bell.reset();
+    }
+
+    /// [`Mode::Bell`]: selection, strike detection and mute for one frame.
+    fn bell_motion(&mut self, t: u32, m: &MotionSample, pitch: f32, roll: f32) {
+        let c = self.cfg;
+        let input = bell::Input {
+            roll_deg: roll,
+            pitch_deg: pitch,
+            raw_roll_deg: m.roll_deg,
+            accel_hp_g: m.accel_hp_g,
+            roll_rate_dps: m.gyro_dps[0],
+        };
+        let tuning = bell::Tuning {
+            threshold_g: c.tap_threshold_g,
+            full_g: c.tap_full_g,
+            min_interval_us: c.tap_cooldown_us,
+            velocity_min: c.velocity_min,
+        };
+        match self.bell.update(t, &input, &tuning, self.motion_armed) {
+            Some(bell::Event::Mute) => self.strike_release(),
+            Some(bell::Event::Strike { zone, velocity }) => {
+                self.strike_release();
+                if self.free() < 1 + NOTE_OFF_RESERVE {
+                    self.stats.note_on_deferred = self.stats.note_on_deferred.wrapping_add(1);
+                    return;
+                }
+                let n = i32::from(c.base_note) + c.scale.offset(zone as i32);
+                let note = n.clamp(0, 127) as u8;
+                let _ = self.critical.push_back(MidiMessage::NoteOn {
+                    channel: c.channel,
+                    note,
+                    velocity,
+                });
+                self.note_high_water();
+                self.stats.note_on = self.stats.note_on.wrapping_add(1);
+                self.stats.taps = self.stats.taps.wrapping_add(1);
+                self.strike_off_at = Some((c.channel, note, t));
+            }
+            None => {}
+        }
+    }
+
+    /// [`Mode::Bell`]: selected zone (0 = lowest of five notes), if known.
+    pub fn bell_zone(&self) -> Option<usize> {
+        self.bell.zone()
+    }
+
+    /// [`Mode::Bell`]: the board is face down (muted).
+    pub fn bell_muted(&self) -> bool {
+        self.bell.is_muted()
+    }
+
+    /// [`Mode::Bell`] counters.
+    pub fn bell_stats(&self) -> BellStats {
+        self.bell.stats()
     }
 
     /// [`Mode::TiltStrike`]: number of scale steps between `base_note` and
