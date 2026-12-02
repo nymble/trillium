@@ -1,7 +1,7 @@
 # TestFlight status check (and safe fixes) through the App Store Connect
 # API. Runs only on pushes to this branch. May submit a build for TestFlight
 # beta review (external testers); never submits for App Store review.
-# Read-only status check, 2026-12-02 (America/Los_Angeles).
+# Read-only status check, 2026-12-02 12:16 PM (America/Los_Angeles).
 name: TestFlight status (ASC API)
 
 on:
