@@ -26,10 +26,8 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
           ASC_APP_ID: "6836153137"
-          FIX: "1"
+          FIX: "0"
           EXTERNAL_GROUP: "Trillium"
           BUILD: "11"
           WHAT_TO_TEST: "0.8.0 r11: Bell instrument from main — one simple monophonic bell for usability feedback. First, with Trillium on USB, use Settings > Firmware > Reinstall firmware 0.8.0. Then Presets > Bell instrument > Open Bell, hold Trillium level and tap Set level (E4 shows). Fixes chords and double strikes (a strike's rebound no longer plays a second note, and App-generated MIDI is silent while Bell plays) and the Mac Bell screen lag. Other configurations stay as they are."
-          SUBMIT_BETA_REVIEW: "1"
-          WAIT_PLATFORMS: "IOS,MAC_OS"
         run: python3 tools/asc_testflight_status.py
