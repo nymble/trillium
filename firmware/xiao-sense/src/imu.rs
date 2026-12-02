@@ -1,4 +1,5 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Paul Lambert
+// SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
 //! IMU task: power, init, data-ready-paced reads (833 Hz ODR; every sample
 //! is read and processed), motion processing, hand-off to the event engine,
 //! with bounded fault recovery (power-cycle + exponential backoff). Touch
@@ -196,6 +197,7 @@ pub async fn imu_task(
                                     gyro_dps: frame.gyro_dps,
                                     tap: frame.tap,
                                     tap_dir: frame.tap_dir,
+                                    accel_hp_g: frame.accel_hp_g,
                                 },
                             );
                             (e.config().tap_threshold_g, e.config().tap_cooldown_us)

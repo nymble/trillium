@@ -1,4 +1,5 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Paul Lambert
+// SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
 //! State shared between executors. Everything is fixed-size; cross-priority
 //! access uses critical sections that only copy a few words.
 
@@ -283,6 +284,7 @@ pub static LAST_MOTION: Mutex<CriticalSectionRawMutex, Cell<MotionFrame>> =
         calibrated: false,
         gyro_dps: [0.0; 3],
         tap_dir: [0.0; 3],
+        accel_hp_g: 0.0,
     }));
 
 /// Scaled IMU reading: accel (g), gyro (dps).

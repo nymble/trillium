@@ -1,4 +1,5 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Paul Lambert
+// SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
 //
 // Instrument view engine on synthetic IMU traces: 8 directions upright and
 // upside down, tilt rings, multi-turn roll, debounce and refractory, swing
@@ -415,6 +416,40 @@ final class InstrumentRunnerTests: XCTestCase {
         XCTAssertEqual(snap.strikes, 1)
         XCTAssertEqual(snap.lastNote?.name, "C4")
         XCTAssertFalse(snap.history.isEmpty)
+    }
+
+    /// While the board plays Bell, the app's own instrument must not add
+    /// notes: one strike was heard as the board's note plus an app note.
+    func testPausedDetectsButSendsNothingAndEndsHeldNotes() {
+        var s = freeSettings()
+        s.up = .plusZ
+        let runner = InstrumentRunner(settings: s, instrument: HandpanInstrument(scale: HandpanScale.named("kurd")!))
+        runner.gate = 4
+        let lock = NSLock()
+        var sent: [[UInt8]] = []
+        runner.send = { m in lock.lock(); sent.append(m); lock.unlock() }
+        var tr = Trace()
+        tr.rest(1)
+        tr.push(90, g: 3.0)
+        tr.rest(0.2)
+        for x in tr.samples { runner.process(time: x.t, accel: x.a, gyro: x.g, taps: x.taps, hostTime: x.t) }
+        lock.lock(); XCTAssertEqual(sent.map { $0[0] & 0xF0 }, [0x90]); lock.unlock()
+        runner.paused = true
+        lock.lock(); XCTAssertEqual(sent.last ?? [], [0x80, 60, 0], "held note ends when paused"); sent.removeAll(); lock.unlock()
+        var tr2 = Trace()
+        tr2.rest(1.5)
+        tr2.push(90, g: 3.0)
+        tr2.rest(0.2)
+        for x in tr2.samples { runner.process(time: x.t + 2, accel: x.a, gyro: x.g, taps: x.taps, hostTime: x.t + 2) }
+        XCTAssertEqual(runner.snapshot().strikes, 2, "still detected and shown")
+        lock.lock(); XCTAssertTrue(sent.isEmpty, "no notes while paused"); lock.unlock()
+        runner.paused = false
+        var tr3 = Trace()
+        tr3.rest(1.5)
+        tr3.push(90, g: 3.0)
+        tr3.rest(0.2)
+        for x in tr3.samples { runner.process(time: x.t + 5, accel: x.a, gyro: x.g, taps: x.taps, hostTime: x.t + 5) }
+        lock.lock(); XCTAssertEqual(sent.first?[0], 0x90, "plays again when unpaused"); lock.unlock()
     }
 
     func testNoMIDIWithoutSender() {

@@ -1,4 +1,5 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Paul Lambert
+// SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
 use instrument_events::{Config, PitchMode};
 use trill_config::usb::{cin_len, encode_sysex, Assembler, MAX_PACKETS};
 use trill_config::*;
@@ -391,11 +392,36 @@ fn strike_directions_reject_odd_values_and_page2_sets_atomically() {
     Param::Scale.set(&mut c, 3).unwrap();
     assert_eq!(c.mode, instrument_events::Mode::TiltStrike);
     assert_eq!(c.scale, instrument_events::Scale::Minor);
-    assert!(Param::Mode.set(&mut c, 4).is_err() && Param::Scale.set(&mut c, 4).is_err());
+    assert!(Param::Scale.set(&mut c, 4).is_err());
+    // Mode 4 (bell) was added after 0.8.0 r7; 5 and above are out of range,
+    // and a rejected value leaves the mode unchanged.
+    assert!(Param::Mode.set(&mut c, 5).is_err());
+    assert_eq!(c.mode, instrument_events::Mode::TiltStrike);
+    Param::Mode.set(&mut c, 4).unwrap();
+    assert_eq!(c.mode, instrument_events::Mode::Bell);
+    assert_eq!(Param::Mode.get(&c), 4);
     let c = Config::default();
     // Parameter IDs above 31 are tracked for duplicates too.
     let dup = request::set_config(5, &[(Param::StrikeNoteBack, 1), (Param::StrikeNoteBack, 2)]);
     let o = handle(&dup.unwrap(), false, &c, 1, &INFO).unwrap();
     assert_eq!(o.reply[5], msg::ERROR);
     assert!(o.config.is_none());
+}
+
+#[test]
+fn mode_wire_values_are_unchanged_and_bell_is_4() {
+    use instrument_events::Mode;
+    let mut c = Config::default();
+    for (v, m) in [
+        (0, Mode::Touch),
+        (1, Mode::TiltNotes),
+        (2, Mode::Theremin),
+        (3, Mode::TiltStrike),
+        (4, Mode::Bell),
+    ] {
+        Param::Mode.set(&mut c, v).unwrap();
+        assert_eq!(c.mode, m);
+        assert_eq!(Param::Mode.get(&c), v);
+    }
+    assert_eq!(Param::Mode.range(), (0, 4));
 }

@@ -1,4 +1,5 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Paul Lambert
+// SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
 //! USB composite device (layout and descriptors in the `trill-usb` crate,
 //! checked by its host tests):
 //!
@@ -761,6 +762,7 @@ fn midi_report(out: &mut String<OUT_LEN>) {
             instrument_events::Mode::TiltNotes => "tilt-notes",
             instrument_events::Mode::Theremin => "theremin",
             instrument_events::Mode::TiltStrike => "tilt-strike",
+            instrument_events::Mode::Bell => "bell",
         },
         u8::from(c.motion_enabled),
         c.cc_a.control,

@@ -1,4 +1,5 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Paul Lambert
+// SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
 import SwiftUI
 import TrillKit
 import UniformTypeIdentifiers
@@ -42,6 +43,7 @@ struct PresetsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     statusLine
+                    BellEntryCard()
                     InstrumentEntryCard()
                     Text("Built in").font(.headline)
                     LazyVGrid(columns: columns, alignment: .leading, spacing: 12) {
@@ -94,6 +96,7 @@ struct PresetsView: View {
             .navigationTitle("Presets")
             .navigationDestination(isPresented: $showEditor) { MappingView() }
             .navigationDestination(isPresented: $model.showInstrument) { InstrumentView() }
+            .navigationDestination(isPresented: $model.showBell) { BellView() }
             .confirmationDialog("Restore the original \(confirmRestore?.name ?? "")?", isPresented: Binding(
                 get: { confirmRestore != nil }, set: { if !$0 { confirmRestore = nil } })) {
                 Button("Restore original", role: .destructive) {

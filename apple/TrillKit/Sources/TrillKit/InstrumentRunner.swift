@@ -1,4 +1,5 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Paul Lambert
+// SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
 //
 // Runs the impulse engine on telemetry frames and turns strikes into MIDI
 // note bytes for the app's own MIDI source (app-generated MIDI, see
@@ -39,6 +40,7 @@ public final class InstrumentRunner: @unchecked Sendable {
     private var channelStore = 0
     private var gateStore = 0.4
     private var sendStore: (([UInt8]) -> Void)?
+    private var pausedStore = false
     private let noteOffQueue = DispatchQueue(label: "trillium.instrument.noteoff")
 
     public init(settings: ImpulseSettings = ImpulseSettings(), instrument: HandpanInstrument) {
@@ -56,6 +58,22 @@ public final class InstrumentRunner: @unchecked Sendable {
             let ch = channelStore
             lock.unlock()
             for n in held { old?([0x80 | UInt8(ch), UInt8(n), 0]) }
+        }
+    }
+
+    /// Detect and show strikes but send no notes (sounding notes end at
+    /// once). Set while the board itself plays notes on strikes (Bell), so
+    /// one strike never plays a board note and an app note together.
+    public var paused: Bool {
+        get { lock.lock(); defer { lock.unlock() }; return pausedStore }
+        set {
+            lock.lock()
+            let held = newValue && !pausedStore ? Array(sounding.keys) : []
+            pausedStore = newValue
+            if !held.isEmpty { sounding.removeAll() }
+            let out = sendStore, ch = channelStore
+            lock.unlock()
+            for n in held { out?([0x80 | UInt8(ch), UInt8(n), 0]) }
         }
     }
 
@@ -120,7 +138,7 @@ public final class InstrumentRunner: @unchecked Sendable {
             snap.strikeTimes.append(hostTime)
             snap.recentStrikes.append(s)
             if snap.recentStrikes.count > 12 { snap.recentStrikes.removeFirst(snap.recentStrikes.count - 12) }
-            if sendStore != nil, (0...127).contains(note.midi) {
+            if sendStore != nil, !pausedStore, (0...127).contains(note.midi) {
                 let ch = UInt8(channelStore)
                 if sounding[note.midi] != nil { messages.append([0x80 | ch, UInt8(note.midi), 0]) }
                 messages.append([0x90 | ch, UInt8(note.midi), UInt8(max(1, min(127, s.velocity)))])

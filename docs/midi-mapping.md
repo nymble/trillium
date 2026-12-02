@@ -167,3 +167,36 @@ The accelerometer range is ±8 g from 0.5.0 (±4 g before), so hard taps no long
 Nothing sounds from tilting alone. The presets keep one octave of 5–8 notes (report §6.1). New scales for every mode: major (parameter 4 = 2) and natural minor (3).
 
 Example, *Strum chords* preset (C major from C4, 8 zones, 4 directions): rolled fully left and struck down plays C4; struck left, E4; right, G4; up, C5; tilted forward past 20°, the same strikes play an octave higher.
+
+## Bell: one playable instrument (unreleased)
+
+**Simulated and unit-tested only; not yet run on hardware.** Mode 4 (parameter 14). One simple instrument tuned so it can be played in time and on pitch with one hand. It is an additional mode: modes 0–3, every preset and the instrument view behave exactly as before, and none of them runs this code (`crates/instrument-events/src/bell.rs`).
+
+| Gesture | Effect |
+|---|---|
+| Roll | Picks one of 5 scale steps from `base_note` (parameters 2 and 4; C pentatonic from C4 gives C D E G A). Zones are 14° wide and the middle note is centred on level: −35…−21…−7…+7…+21…+35°. Beyond ±35° the end notes keep playing. |
+| Hysteresis | Roll must go 3° past a zone edge before the note changes, so a 6° band at every edge holds the old note. Hand tremor (about 1°) never flips a note. |
+| Pitch | Past ±50° roll is ill-conditioned, so the selection holds. Pitch does nothing else. |
+| Strike | A tap or short strike: the high-passed acceleration crosses parameter 24 (onset), its peak over the next 4 ms (or until it halves) sets the velocity: parameter 7 at the threshold up to 127 at threshold + 3 g, curve 0.6. The note is sent at most 4 ms after the onset. |
+| Latch | The strike plays the note selected 30 ms before its onset, so the wrist movement of the strike cannot change the note. |
+| Re-arm | The signal must fall below half the threshold and parameter 25 (minimum interval) must pass: rebounds and ringing don't retrigger. |
+| Rebound bar | For 120 ms after a strike's onset a new onset must reach half that strike's peak; the bar then falls to the plain threshold by 250 ms. The wrist stopping a hand-held strike gives a smaller second bump, often after the board has rolled into the next zone; without the bar it played a second, different note. |
+| One note at a time | Each strike ends the sounding Bell note before the new note on (same USB packet), so Bell never sends overlapping notes. A ringing synth patch can still let the previous note's tail overlap. |
+| Guard | An onset while the board rolls faster than 400°/s is a selection move, not a strike. |
+| Repeat | Every strike ends the sounding note and plays the new one, the same note included. A note lasts parameter 38. |
+| Mute | Face down (roll past 120°) ends the note at once and silences strikes until the board is back within 60°. |
+
+Percussion, directional strikes and flicks are off in this mode. Counters for the usability test: `Engine::bell_stats()` (strikes, guarded, muted, latched, zone changes).
+
+### Bell in the app
+
+The **Bell instrument** configuration (Presets) sets mode 4 with threshold
+50 cg, cooldown 80 ms, note length 600 ms, minimum velocity 20, C pentatonic
+from C4 and motion CCs off. **Open Bell** shows the selected note, the five
+zones with a roll needle, a strike meter and the last velocity, a Key picker
+(C4–B4, sets `baseNote`) and **Set level** (sends `zeroOrientation`). The
+screen follows telemetry at 50 Hz while open; the board plays with the screen
+closed, and redraws only when what it shows changes. While the board plays Bell,
+the app's own instrument (App-generated MIDI from the instrument view) sends
+no notes, so one strike is one note. Firmware without mode 4 answers OUT_OF_RANGE: the app then stops
+sending mode 4 to that board and points to Settings › Firmware.

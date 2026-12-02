@@ -1,4 +1,5 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Paul Lambert
+// SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
 //! Sensor-to-musical-event engine for the Trill instrument.
 //!
 //! * [`midi`]: MIDI 1.0 channel-voice messages, their wire bytes and the
@@ -21,9 +22,11 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod bell;
 pub mod engine;
 pub mod midi;
 
+pub use bell::BellStats;
 pub use engine::{
     classify_strike, Axis, CcMap, CcSource, Config, Engine, Mode, MotionSample, PitchMode, Scale,
     Stats, StrikeDirection, TouchSample,

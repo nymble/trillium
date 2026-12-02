@@ -1,4 +1,5 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Paul Lambert
+// SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
 //
 // Main-actor state for the SwiftUI views. MIDI input is buffered off the
 // main thread (EventBuffer) and drained at a fixed UI rate, so a busy
@@ -101,6 +102,18 @@ final class AppModel: ObservableObject {
     /// Silent mixable audio so iOS keeps the app running while app-generated MIDI is on.
     let keepAlive = SilentAudioKeepAlive()
     #endif
+
+    // Bell (AppModel+Bell.swift): firmware mode 4. The board plays; the app
+    // only shows the selected note and the strikes it saw.
+    @Published var showBell = false
+    /// The Bell screen is on screen (telemetry at the Bell rate).
+    @Published var bellVisible = false { didSet { if !bellVisible, !sensorsPaused { telemetry = liveTelemetry } } }
+    /// What the Bell screen draws. A separate object, so following the
+    /// board at 50 Hz redraws only the Bell screen, and only on change.
+    let bellDisplay = BellDisplay()
+    /// Level, tracker and reduced display state (AppModel+Bell.swift).
+    var bellFollower = BellFollower()
+    var bellFramesSeen = 0
 
     // Navigation
     @Published var tab: AppTab = .home
@@ -470,13 +483,19 @@ final class AppModel: ObservableObject {
         let (frames, lost) = telemetryBuffer.drain()
         if !frames.isEmpty || lost > 0 {
             liveTelemetry.apply(frames, dropped: lost)
-            if !sensorsPaused { telemetry = liveTelemetry }
+            // The Bell screen follows liveTelemetry itself; publishing the
+            // whole window would redraw every view on every tick.
+            if !sensorsPaused, !(bellVisible && !sensorsVisible) { telemetry = liveTelemetry }
         }
         if sensorsVisible { clock = MIDIClient.now() }
         let pending = session.pending
         session.tick(now: now)
         session.maintainTelemetry(desiredRate: instrumentNeedsTelemetry ? InstrumentPrefs.telemetryRateHz
+                                  : bellVisible ? Self.bellTelemetryRateHz
                                   : sensorsVisible && sensorsLive ? telemetryRateHz : hardwareVisible ? 10 : nil, now: now)
+        if bellVisible { bellTick() }
+        let pauseAppNotes = bellActive
+        if instrument.paused != pauseAppNotes { instrument.paused = pauseAppNotes }
         instrumentTick()
         session.maintainStatus(now: now)
         if now - lastUSBScan > 1 {
@@ -499,9 +518,13 @@ final class AppModel: ObservableObject {
     /// tilt + strike, the struck melody notes).
     private func noteHits(_ events: [MIDIEvent]) {
         let cfg = session.acknowledged ?? draft
-        let strikeMode = SensorMode(rawValue: cfg[.mode]) == .tiltStrike
+        let mode = SensorMode(rawValue: cfg[.mode])
+        let strikeMode = mode == .tiltStrike || mode == .bell
         for e in events {
             guard case let .noteOn(ch, note, vel) = e.message, vel > 0 else { continue }
+            if mode == .bell, Int(ch) == cfg[.channel] {
+                bellDisplay.score.noteOn(note: Int(note), velocity: Int(vel), time: e.hostTime)
+            }
             if strikeMode, Int(ch) == cfg[.channel] {
                 lastHit = Hit(direction: nil, note: Int(note), velocity: Int(vel), time: e.hostTime)
             } else if !strikeMode, cfg[.percussionEnabled] == 1, Int(ch) == cfg[.percussionChannel] {
@@ -519,6 +542,7 @@ final class AppModel: ObservableObject {
     /// about the old one and, when a board is there, read HELLO again.
     private func boardChanged() {
         mic.disconnect()
+        bellFollower.reset()
         resetSensors()
         deviceChanges.forgetBoot()
         if session.phase != .disconnected {

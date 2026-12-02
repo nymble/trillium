@@ -1,4 +1,5 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Paul Lambert
+// SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
 //! Configurable parameters. Values are unsigned 14-bit on the wire
 //! (`value_hi << 7 | value_lo`); every parameter has an inclusive range and
 //! values outside it are rejected, never clamped.
@@ -44,7 +45,8 @@ pub enum Param {
     /// Percussion note number.
     PercussionNote = 13,
     /// Sensor mode: 0 = touch strip (default), 1 = tilt notes, 2 = theremin,
-    /// 3 = tilt chooses / strike plays (firmware 0.5).
+    /// 3 = tilt chooses / strike plays (firmware 0.5), 4 = bell (one
+    /// playable instrument).
     Mode = 14,
     /// Controller A source (0 off, 1 rotation, 2 pitch forward, 3 pitch back,
     /// 4 roll right, 5 roll left, 6 pitch centred, 7 roll centred).
@@ -209,7 +211,7 @@ impl Param {
             Param::MotionEnabled | Param::PercussionEnabled => (0, 1),
             Param::RotationFullDps => (30, 2000),
             Param::TiltFullDeg => (5, 90),
-            Param::Mode => (0, 3),
+            Param::Mode => (0, 4),
             Param::CcASource | Param::CcBSource => (0, 7),
             Param::CcANumber | Param::CcBNumber => (1, 119),
             Param::CcDeadzone => (0, 50),
@@ -274,6 +276,7 @@ impl Param {
                 Mode::TiltNotes => 1,
                 Mode::Theremin => 2,
                 Mode::TiltStrike => 3,
+                Mode::Bell => 4,
             },
             Param::CcASource => source_code(cfg.cc_a.source),
             Param::CcANumber => u16::from(cfg.cc_a.control).max(1),
@@ -350,7 +353,8 @@ impl Param {
                     0 => Mode::Touch,
                     1 => Mode::TiltNotes,
                     2 => Mode::Theremin,
-                    _ => Mode::TiltStrike,
+                    3 => Mode::TiltStrike,
+                    _ => Mode::Bell,
                 }
             }
             Param::CcASource => cfg.cc_a.source = CcSource::ALL[usize::from(v)],
