@@ -1,7 +1,7 @@
 # TestFlight status check (and safe fixes) through the App Store Connect
 # API. Runs only on pushes to this branch. May submit a build for TestFlight
 # beta review (external testers); never submits for App Store review.
-# Read-only status check, 2026-12-02 12:16 PM (America/Los_Angeles).
+# Build 12 (0.8.0 r12, branch feature/router-local-bell-sensors): What to Test, groups, beta review. 2026-12-05.
 name: TestFlight status (ASC API)
 
 on:
@@ -27,8 +27,10 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
           ASC_APP_ID: "6836153137"
-          FIX: "0"
+          FIX: "1"
           EXTERNAL_GROUP: "Trillium"
-          BUILD: "11"
-          WHAT_TO_TEST: "0.8.0 r11: Bell instrument from main — one simple monophonic bell for usability feedback. First, with Trillium on USB, use Settings > Firmware > Reinstall firmware 0.8.0. Then Presets > Bell instrument > Open Bell, hold Trillium level and tap Set level (E4 shows). Fixes chords and double strikes (a strike's rebound no longer plays a second note, and App-generated MIDI is silent while Bell plays) and the Mac Bell screen lag. Other configurations stay as they are."
+          BUILD: "12"
+          WHAT_TO_TEST: "0.8.0 r12: new Settings > Output with a bell that plays on this device; Settings > Experimental > Phone sensors (roll to pick a note, shake or tap to strike, tilt sends CC1/CC74, touch pad). Default MIDI output to 'Trillium Instrument' is unchanged. Reinstall firmware 0.8.0 from the app (Settings > Firmware > Reinstall firmware 0.8.0) before board tests."
+          SUBMIT_BETA_REVIEW: "1"
+          WAIT_PLATFORMS: "IOS,MAC_OS"
         run: python3 tools/asc_testflight_status.py
