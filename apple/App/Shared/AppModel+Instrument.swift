@@ -50,7 +50,10 @@ extension AppModel {
             do {
                 let src = try AppMIDISource(counters: instrumentMIDICounters)
                 appMIDISource = src
-                instrument.send = { [weak src] bytes in _ = src?.send(bytes) }
+                // App-generated MIDI goes through the instrument router; by
+                // default it reaches this source unchanged.
+                output.setSink(.appSource) { [weak src] bytes in _ = src?.send(bytes) }
+                instrument.send = { [output] bytes in output.send(bytes, from: .appGenerated) }
                 instrumentMIDIError = nil
                 midiLog.info("app MIDI source created")
             } catch {
@@ -58,13 +61,15 @@ extension AppModel {
             }
         } else if !on, appMIDISource != nil {
             instrument.send = nil
+            output.setSink(.appSource, nil)
             appMIDISource = nil
         }
         AppMIDIPreference().isOn = appMIDISource != nil
-        #if os(iOS)
         // Without running audio iOS suspends the app soon after the user
-        // switches to a synth or monitor, and no notes are sent.
-        keepAlive.setActive(appMIDISource != nil)
+        // switches to a synth or monitor, and no notes are sent. The same
+        // engine plays the local voice when the router uses it.
+        updateLocalVoice()
+        #if os(iOS)
         if appMIDISource != nil, !keepAlive.isRunning {
             instrumentMIDIError = "Could not keep running in the background" + (keepAlive.lastError.map { ": \($0)" } ?? "")
                 + ". Notes play only while Trillium is on screen."
@@ -113,6 +118,7 @@ extension AppModel {
         let channels = (appMIDISource?.channels.channels ?? []).union([instrumentPrefs.channel])
         appMIDISource?.allNotesOff(channels: channels)
         instrument.send = nil
+        output.setSink(.appSource, nil)
         appMIDISource = nil
         setInstrumentMIDI(true)
         guard let src = appMIDISource else {
