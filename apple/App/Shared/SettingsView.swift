@@ -10,6 +10,10 @@ import TrillKit
 
 enum SettingsPage: Hashable {
     case mapping, connection, monitor, device, firmware, about
+    /// Instrument router destinations (OutputView.swift).
+    case output
+    /// Experimental phone sensors instrument, iPhone and iPad only (PhoneSensorsView.swift).
+    case phoneSensors
 }
 
 struct SettingsView: View {
@@ -36,11 +40,18 @@ struct SettingsView: View {
                         "What plays the notes, controllers, taps, strikes and gestures")
                 }
                 Section("Connection and tools") {
+                    row(.output, "Output", "speaker.wave.2", "Where each instrument plays: this device or music apps")
                     row(.connection, "Connection", "cable.connector", "MIDI ports and automatic connection")
                     row(.monitor, "MIDI monitor", "waveform.path.ecg", "See every message Trillium sends")
                     row(.device, "Device", "cpu", "Recalibrate, LED test, restore defaults, activity log")
                     row(.firmware, "Firmware", "arrow.down.circle", "Check and install firmware updates")
                 }
+                #if os(iOS)
+                Section("Experimental") {
+                    row(.phoneSensors, "Phone sensors", "iphone.radiowaves.left.and.right",
+                        "Play an instrument by tilting, shaking and touching this device")
+                }
+                #endif
                 Section {
                     row(.about, "About Trillium", "info.circle", nil)
                 }
@@ -57,6 +68,8 @@ struct SettingsView: View {
                 case .device: DeviceToolsView()
                 case .firmware: FirmwareView()
                 case .about: AboutView()
+                case .output: OutputView()
+                case .phoneSensors: PhoneSensorsView()
                 }
             }
         }

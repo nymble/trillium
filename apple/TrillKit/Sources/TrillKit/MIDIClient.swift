@@ -51,6 +51,14 @@ public final class MIDIClient {
     /// Called on the main queue for each complete Trill SysEx message from
     /// the configuration source, with its host time in seconds.
     public var onConfigMessage: (([UInt8], Double) -> Void)?
+    /// Called on the CoreMIDI thread with every batch of messages from the
+    /// monitored source (the board's instrument port by default), before
+    /// they are buffered for the UI. For the instrument router; keep it short.
+    public var onInstrumentMessages: (([MIDIMessage], Double) -> Void)? {
+        get { lock.lock(); defer { lock.unlock() }; return instrumentTap }
+        set { lock.lock(); instrumentTap = newValue; lock.unlock() }
+    }
+    private var instrumentTap: (([MIDIMessage], Double) -> Void)?
 
     private var client = MIDIClientRef()
     private var monitorPort = MIDIPortRef()
@@ -260,6 +268,10 @@ public final class MIDIClient {
                     DispatchQueue.main.async { [weak self] in self?.onConfigMessage?(bytes, t) }
                 }
             } else if !messages.isEmpty {
+                lock.lock()
+                let tap = instrumentTap
+                lock.unlock()
+                tap?(messages, t)
                 events.append(messages, hostTime: t)
             }
         }

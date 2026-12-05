@@ -100,8 +100,24 @@ final class AppModel: ObservableObject {
     var instrumentDemo: InstrumentDemo?
     #if os(iOS)
     /// Silent mixable audio so iOS keeps the app running while app-generated MIDI is on.
+    /// It also plays the local voice when the router sends to "This device".
     let keepAlive = SilentAudioKeepAlive()
     #endif
+
+    // Instrument router (AppModel+Output.swift): where board, app-generated
+    // and phone-sensor MIDI goes. The default does what the app always did.
+    @Published var routerConfig = RouterPreference().config
+    let output = RoutedOutput(config: RouterPreference().config)
+    #if os(macOS)
+    /// The local voice on the Mac (iOS plays it in keepAlive's engine).
+    let macVoice = LocalVoicePlayer()
+    #endif
+    #if os(iOS)
+    /// Core Motion and the phone sensors instrument (PhoneSensorsView.swift).
+    lazy var phoneSensors = PhoneSensorsEngine(output: output)
+    #endif
+    /// The phone sensors screen is open (its MIDI plays only then).
+    @Published var phoneSensorsVisible = false { didSet { if phoneSensorsVisible != oldValue { updateLocalVoice() } } }
 
     // Bell (AppModel+Bell.swift): firmware mode 4. The board plays; the app
     // only shows the selected note and the strikes it saw.
@@ -179,6 +195,11 @@ final class AppModel: ObservableObject {
             let c = try MIDIClient(name: "Trillium", events: events, telemetry: telemetryBuffer)
             c.onSetupChanged = { [weak self] in self?.refreshEndpoints() }
             c.onConfigMessage = { [weak self] bytes, _ in self?.configMessage(bytes) }
+            // Board MIDI to the instrument router, on the CoreMIDI thread.
+            // With the default configuration nothing is routed from the board.
+            c.onInstrumentMessages = { [output] messages, _ in
+                for m in messages { if let b = m.channelVoiceBytes { output.send(b, from: .board) } }
+            }
             // Strike detection runs on the CoreMIDI thread as frames arrive.
             telemetryBuffer.setListener { frame, host in runner.handle(frame, hostTime: host) }
             client = c
@@ -189,6 +210,7 @@ final class AppModel: ObservableObject {
         // App-generated MIDI stays on across launches, so music apps opened
         // later find the "Trillium Instrument" source without a refresh.
         if AppMIDIPreference().isOn { setInstrumentMIDI(true) }
+        updateLocalVoice()
         startDriveWatch()
         // 30 Hz UI drain + 10 Hz-or-better timeout checks.
         timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
