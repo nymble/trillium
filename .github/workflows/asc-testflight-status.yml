@@ -1,7 +1,7 @@
 # TestFlight status check (and safe fixes) through the App Store Connect
 # API. Runs only on pushes to this branch. May submit a build for TestFlight
 # beta review (external testers); never submits for App Store review.
-# Check/refresh one internal tester invitation; no build or review changes.
+# Read-only status check, 2026-12-05 (America/Los_Angeles).
 name: TestFlight status (ASC API)
 
 on:
@@ -28,12 +28,6 @@ jobs:
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
           ASC_APP_ID: "6836153137"
           FIX: "0"
-          INVITE_INTERNAL: "1"
-          ASC_INVITE_EMAIL: ${{ secrets.ASC_INVITE_EMAIL }}
-          ASC_INVITE_FIRST: ${{ secrets.ASC_INVITE_FIRST }}
-          ASC_INVITE_LAST: ${{ secrets.ASC_INVITE_LAST }}
-          ASC_INVITE_ROLE: "MARKETING"
-          ASC_INVITE_BUNDLES: "com.m-of-n.weft"
           EXTERNAL_GROUP: "Trillium"
           BUILD: "12"
         run: python3 tools/asc_testflight_status.py
