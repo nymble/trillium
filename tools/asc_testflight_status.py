@@ -317,12 +317,14 @@ def create_invitation(email, first, last, role, visible):
     print(f"  user invitation -> {s} roles={attrs.get('roles')} allApps={attrs.get('allAppsVisible')} "
           f"expires={attrs.get('expirationDate')} errors={summarize_errors_safe(r)}")
     if s not in (200, 201) and role != "DEVELOPER":
-        print("  retrying invitation with DEVELOPER role")
-        body["data"]["attributes"]["roles"] = ["DEVELOPER"]
-        s, r = call("POST", "/v1/userInvitations", body)
-        attrs = (r.get("data") or {}).get("attributes", {})
-        print(f"  user invitation (DEVELOPER) -> {s} roles={attrs.get('roles')} "
-              f"expires={attrs.get('expirationDate')} errors={summarize_errors_safe(r)}")
+        errs = str(summarize_errors_safe(r)).upper()
+        if "DUPLICATE" not in errs and "ALREADY" not in errs:
+            print("  retrying invitation with DEVELOPER role")
+            body["data"]["attributes"]["roles"] = ["DEVELOPER"]
+            s, r = call("POST", "/v1/userInvitations", body)
+            attrs = (r.get("data") or {}).get("attributes", {})
+            print(f"  user invitation (DEVELOPER) -> {s} roles={attrs.get('roles')} "
+                  f"expires={attrs.get('expirationDate')} errors={summarize_errors_safe(r)}")
     return s, attrs, r
 
 
@@ -397,13 +399,64 @@ if os.environ.get("INVITE_INTERNAL") == "1":
         state = "expired_or_missing"
     print(f"  STATUS: {state} expires={((found_invite or {}).get('attributes') or {}).get('expirationDate')}")
 
+    def lookup():
+        user = None
+        invite = None
+        q = urllib.parse.quote(email)
+        s, users = call("GET", f"/v1/users?filter[username]={q}&limit=10")
+        print(f"  filtered users -> {s} {summarize_errors_safe(users) if s != 200 else 'count=' + str(len(users.get('data', [])))}")
+        if s == 200:
+            for x in users.get("data", []):
+                if same_email(x["attributes"].get("username"), email):
+                    user = x
+        s, invitations = call("GET", f"/v1/userInvitations?filter[email]={q}&limit=10")
+        print(f"  filtered invitations -> {s} {summarize_errors_safe(invitations) if s != 200 else 'count=' + str(len(invitations.get('data', [])))}")
+        if s == 200:
+            for x in invitations.get("data", []):
+                if same_email(x["attributes"].get("email"), email):
+                    invite = x
+        if not user:
+            s, users = call("GET", "/v1/users?limit=200")
+            for x in (users.get("data") or []):
+                if same_email(x["attributes"].get("username"), email):
+                    user = x
+        if not invite:
+            s, invitations = call("GET", "/v1/userInvitations?limit=200")
+            for x in (invitations.get("data") or []):
+                if same_email(x["attributes"].get("email"), email):
+                    invite = x
+        return user, invite
+
+    def invite_still_pending(rec):
+        if not rec:
+            return False
+        expires = parse_when((rec.get("attributes") or {}).get("expirationDate"))
+        return bool(expires and expires > datetime.now(timezone.utc))
+
     if state == "pending":
         print("  ASC has no resend endpoint for user invitations; leaving the pending invite in place")
     elif state == "expired_or_missing":
-        if found_invite:
-            s, r = call("DELETE", f"/v1/userInvitations/{found_invite['id']}")
-            print(f"  cancel expired invitation -> {s} {summarize_errors_safe(r)}")
-        create_invitation(email, first, last, role, visible)
+        # Do not cancel again. If a previous attempt already cancelled an
+        # expired record, wait and create a new invitation only.
+        for attempt in range(1, 4):
+            print(f"  create attempt {attempt}")
+            s, attrs, r = create_invitation(email, first, last, role, visible)
+            if s in (200, 201):
+                break
+            errs = str(summarize_errors_safe(r))
+            print(f"  waiting 20s after {s} {errs}")
+            time.sleep(20)
+            TOK = token()
+            found_user, found_invite = lookup()
+            if found_user:
+                print("  user appeared after wait")
+                state = "user"
+                break
+            if invite_still_pending(found_invite):
+                a = found_invite["attributes"]
+                print(f"  pending invite now visible expires={a.get('expirationDate')} roles={a.get('roles')}")
+                state = "pending"
+                break
     elif state == "user":
         print("  user already accepted; will add to internal groups")
 
