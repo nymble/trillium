@@ -20,9 +20,14 @@ that can change with `git log`, `gh pr list` and `gh run list`. Architecture:
 | Build | Source | iOS | macOS |
 |---|---|---|---|
 | 0.8.0 r12 | `feature/router-local-bell-sensors` (now merged as #41) | In "Trillium internal" and external "Trillium" | In "Trillium internal" and external "Trillium" (ASC status run of 2026-12-06, 1:57 PM PT) |
-| 0.8.0 r13 | `main` at `82f1cf6` (same tree as r12; #41 merged) | See the note below | See the note below |
+| 0.8.0 r13 | `main` at `82f1cf6` (same tree as r12; #41 merged) | "Trillium internal"; external "Trillium": in beta testing | "Trillium internal"; external "Trillium": waiting for beta review |
 
-R13_NOTE
+Both r13 builds were uploaded from `main` (`82f1cf6`) by the TestFlight upload workflow with
+`build_number` 13 (run 47920188601) and are processed (VALID). The App Store Connect status route
+(`ci/asc-testflight-status`, run 47923582348) set What to Test, added both to the external group
+"Trillium" and submitted both for TestFlight beta review (201, WAITING_FOR_REVIEW). Both are in
+"Trillium internal", which has access to all builds. After that run the route was set back to
+read-only. The iOS upload reported the known warning 90725 (SDK version; due before April 2027).
 
 ## 3. What is merged on main
 
@@ -103,9 +108,9 @@ To restore one: `git push origin <tip SHA>:refs/heads/<branch>`. GitHub keeps th
 | zpod | `license/dual-copyright-cleanup` | `ca03e5f133a6c3a70737d1ce8a7138604251f6cc` | already merged (PR #34 on main / PR #35 on test8) |
 | zpod | `license/dual-copyright-cleanup-test8` | `44392f84a5fcbbc4eac5de84f940f9837ba3e484` | already merged (PR #34 on main / PR #35 on test8) |
 | zpod | `m6-ui-tools` | `b67eaf27d5383cd5a7e4e1d20fb249e615cfc08d` | PR #33 closed; already in `test8` |
-| zpod | `pipit-seq` | `525bc8470ca63a6453eb678acb27826185804b6e` | already merged |
-| zpod | `test7-r1` | `dad60e360576cddf5052e57bf7c713a77d88b392` | already merged |
-| zpod | `tidepool-app` | `970b1ec321c1c7b0992c86ad7dc83787a255a18b` | already merged |
+| zpod | `pipit-seq` | `525bc8470ca63a6453eb678acb27826185804b6e` | already contained in `test8` |
+| zpod | `test7-r1` | `dad60e360576cddf5052e57bf7c713a77d88b392` | already contained in `test8` |
+| zpod | `tidepool-app` | `970b1ec321c1c7b0992c86ad7dc83787a255a18b` | already contained in `test8` |
 
 
 ## 8. Rules that still apply
