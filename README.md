@@ -13,7 +13,7 @@ Later models add a battery and Bluetooth (T1), a better LED and buttons (T2), an
 
 Trillium is the Apple app. Trill is the name of the firmware, this repository, and Bela's touch-sensor product.
 
-> **Status (0.4.0, unreleased):** the wiring designs are proposals. The Rust driver, Linux CLI, IMU driver, MIDI event engine, configuration protocol, motion synth and XIAO Sense USB-MIDI firmware build and pass host tests. The Mac and iPhone companion app **Trillium** (TrillKit + SwiftUI) builds unsigned in CI and has a live **Sensors** tab (acceleration, rotation, orientation, touch, stream health) and a MIDI monitor/log; CI also produces a test kit with the Mac app and the matching firmware ([kit](docs/test-kit.md)). Firmware 0.2.0 has run on one XIAO nRF52840 Sense (IMU working, USB-MIDI and configuration protocol checked from a Mac; no Trill sensor attached). Firmware 0.3.0 (sensor telemetry, Sensors tab, tap percussion) has run on that board from a Mac. Firmware 0.4.0 adds sensor modes (tilt notes, theremin), configurable controllers, tap sensitivity and optional flick gestures ([mapping](docs/midi-mapping.md#sensor-modes-and-controllers-firmware-040)) and fixes taps stopping after 35.8 min; these are simulation-tested only and have not run on hardware. The iPhone app has not run on hardware. See [design status](docs/roadmap.md#design-status).
+> **Status (0.4.0, unreleased):** the wiring designs are proposals. The Rust driver, Linux CLI, IMU driver, MIDI event engine, configuration protocol, motion synth and XIAO Sense USB-MIDI firmware build and pass host tests. The Mac and iPhone companion app **Trillium** (TrillKit + SwiftUI) builds unsigned in CI and has a live **Sensors** tab (acceleration, rotation, orientation, touch, stream health) and a MIDI monitor/log; CI also produces a test kit with the Mac app and the matching firmware ([kit](docs/test-kit.md)). Firmware 0.2.0 has run on one XIAO nRF52840 Sense (IMU working, USB-MIDI and configuration protocol checked from a Mac; no Trill sensor attached). Firmware 0.3.0 (sensor telemetry, Sensors tab, tap percussion) has run on that board from a Mac. Firmware 0.4.0 adds sensor modes (tilt notes, theremin), configurable controllers, tap sensitivity and optional flick gestures ([mapping](docs/midi-mapping.md#sensor-modes-and-controllers-firmware-040)) and fixes taps stopping after 35.8 min; these are simulation-tested only and have not run on hardware. The iPhone app has not run on hardware. See [design status](docs/roadmap.md#design-status). For the current state see **[docs/STATUS.md](docs/STATUS.md)**.
 
 ## Designs
 
@@ -30,6 +30,7 @@ Trillium is the Apple app. Trill is the name of the firmware, this repository, a
 
 ## Documentation
 
+- **[Documentation index](docs/README.md)**: every document in one list. New agents: start with **[current status](docs/STATUS.md)** and **[architecture](docs/ARCHITECTURE.md)**.
 - [USB MIDI](docs/usb-midi.md): what the XIAO presents to macOS/iOS, setup, hardware acceptance procedure, latency targets.
 - [Apple app (Mac + iPhone)](docs/apple-app.md): **Trillium**, the companion app: device, monitor, mapping, presets, Mac firmware assistant; build, run, sign with your own team.
 - [Configuration protocol](docs/config-protocol.md): versioned SysEx protocol on the second USB-MIDI port, with shared test vectors.

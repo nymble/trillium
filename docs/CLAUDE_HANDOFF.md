@@ -1,3 +1,7 @@
+> **Older checkpoint (0.6.0, 2026-11-15).** For today's state read [STATUS.md](STATUS.md); for the
+> architecture including the instrument router, bell voice and phone sensors read [ARCHITECTURE.md](ARCHITECTURE.md).
+> The [documentation index](README.md) lists every document.
+
 # Handoff: Trillium 0.6.0 (board identification, firmware installs from the app)
 
 Checkpoint written 2026-11-15 (PST), updated the same day for the 0.6.0 release. Facts were checked against the repository, CI and the device at the time of writing. Re-verify anything that may have changed (`git log`, `gh pr list`, `gh run list`).
