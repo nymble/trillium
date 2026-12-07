@@ -80,10 +80,16 @@ import AVFAudio
 
 /// Silent, mixable playback that keeps the app scheduled in the background.
 /// Renders zeros at volume 0 and mixes with other apps, so a synth keeps
-/// its own audio.
+/// its own audio. When the local voice is on (instrument router, "This
+/// device"), the same engine plays it at full volume; with it off the
+/// engine renders exactly the silence it always did.
 public final class SilentAudioKeepAlive {
     private var engine = AVAudioEngine()
     private var node: AVAudioSourceNode?
+    private var nodeRate: Double = 0
+    /// The local voice, played by this engine while enabled.
+    public let voiceSlot = VoiceSlot()
+    private var voiceWanted = false
     private var observers: [NSObjectProtocol] = []
     public private(set) var lastError: String?
     private lazy var controller = KeepAliveController(
@@ -101,6 +107,7 @@ public final class SilentAudioKeepAlive {
             guard let self else { return }
             self.engine = AVAudioEngine()
             self.node = nil
+            self.voiceSlot.install(nil)
             self.controller.handle(.mediaServicesReset)
         })
         observers.append(nc.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) { [weak self] n in
@@ -115,6 +122,25 @@ public final class SilentAudioKeepAlive {
 
     public func setActive(_ on: Bool) { controller.handle(.want(on)) }
 
+    /// Play the local voice through this engine (call setActive too).
+    public func setVoiceEnabled(_ on: Bool) {
+        voiceWanted = on
+        applyVoice()
+    }
+
+    private func applyVoice() {
+        if voiceWanted, node != nil {
+            if voiceSlot.current?.sampleRate != Float(nodeRate) { voiceSlot.install(BellVoice(sampleRate: nodeRate)) }
+            engine.mainMixerNode.outputVolume = 1
+            // Small buffers for a tight strike; iOS picks the nearest it supports.
+            try? AVAudioSession.sharedInstance().setPreferredIOBufferDuration(0.005)
+        } else {
+            voiceSlot.install(nil)
+            // Back to silence at volume 0; an engine never started is left untouched.
+            if node != nil { engine.mainMixerNode.outputVolume = 0 }
+        }
+    }
+
     private func startEngine() -> Bool {
         do {
             let s = AVAudioSession.sharedInstance()
@@ -125,18 +151,19 @@ public final class SilentAudioKeepAlive {
                 guard let fmt = AVAudioFormat(standardFormatWithSampleRate: rate > 0 ? rate : 48_000, channels: 2) else {
                     lastError = "no audio format"; return false
                 }
-                let n = AVAudioSourceNode(format: fmt) { silence, _, _, list in
-                    for b in UnsafeMutableAudioBufferListPointer(list) {
-                        if let d = b.mData { memset(d, 0, Int(b.mDataByteSize)) }
-                    }
-                    silence.pointee = true
+                // Silence unless the local voice is installed (VoiceSlot.fill).
+                let slot = voiceSlot
+                let n = AVAudioSourceNode(format: fmt) { silence, _, frames, list in
+                    slot.fill(list, frames: frames, silence: silence)
                     return noErr
                 }
                 engine.attach(n)
                 engine.connect(n, to: engine.mainMixerNode, format: fmt)
                 engine.mainMixerNode.outputVolume = 0
                 node = n
+                nodeRate = fmt.sampleRate
             }
+            applyVoice()
             engine.prepare()
             try engine.start()
             lastError = nil
