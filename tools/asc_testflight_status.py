@@ -181,3 +181,94 @@ s, inv = call("GET", "/v1/userInvitations?limit=50")
 for x in inv.get("data", []):
     a = x["attributes"]
     print(f"  pending invite {mask(a.get('email'))} roles={a.get('roles')} expires={a.get('expirationDate')}")
+
+
+# --- Read-only check of one invitee (enabled by CHECK_INVITE=1). No writes. ---
+if os.environ.get("CHECK_INVITE") == "1":
+    import urllib.parse
+    from datetime import datetime, timezone
+
+    email = os.environ.get("ASC_INVITE_EMAIL", "").strip()
+    print("== Invitee check (read-only)")
+    if not email:
+        print("  ASC_INVITE_EMAIL not set")
+    else:
+        def same(a, b):
+            return (a or "").strip().lower() == (b or "").strip().lower()
+
+        q = urllib.parse.quote(email)
+        found_user = None
+        s, users = call("GET", "/v1/users?limit=200&include=visibleApps")
+        print(f"  users list -> {s}, count={len(users.get('data', []))}")
+        inc = {(x['type'], x['id']): x for x in users.get('included', [])}
+        for x in users.get("data", []):
+            a = x["attributes"]
+            if same(a.get("username"), email):
+                found_user = x
+                apps = [inc.get(("apps", r["id"]), {}).get("attributes", {}).get("name", r["id"])
+                        for r in ((x.get("relationships") or {}).get("visibleApps") or {}).get("data") or []]
+                print(f"  USER FOUND {mask(email)} id={x['id']} roles={a.get('roles')} "
+                      f"allApps={a.get('allAppsVisible')} provisioning={a.get('provisioningAllowed')} visibleApps={apps}")
+        s, fu = call("GET", f"/v1/users?filter[username]={q}&limit=10")
+        print(f"  filtered users -> {s} count={len(fu.get('data', [])) if s == 200 else fu.get('errors')}")
+        if s == 200 and not found_user:
+            for x in fu.get("data", []):
+                if same(x["attributes"].get("username"), email):
+                    found_user = x
+                    print(f"  USER FOUND via filter id={x['id']} roles={x['attributes'].get('roles')}")
+        if not found_user:
+            print(f"  {mask(email)} is NOT in users")
+
+        found_inv = []
+        s, invs = call("GET", "/v1/userInvitations?limit=200&include=visibleApps")
+        print(f"  invitations list -> {s}, count={len(invs.get('data', []))}")
+        inc = {(x['type'], x['id']): x for x in invs.get('included', [])}
+        for x in invs.get("data", []):
+            a = x["attributes"]
+            if same(a.get("email"), email):
+                found_inv.append(x)
+                apps = [inc.get(("apps", r["id"]), {}).get("attributes", {}).get("name", r["id"])
+                        for r in ((x.get("relationships") or {}).get("visibleApps") or {}).get("data") or []]
+                exp = a.get("expirationDate")
+                try:
+                    e = datetime.fromisoformat(exp.replace("Z", "+00:00"))
+                    state = "pending" if e > datetime.now(timezone.utc) else "expired"
+                except Exception:
+                    state = "unknown"
+                print(f"  INVITATION {mask(email)} id={x['id']} state={state} roles={a.get('roles')} "
+                      f"allApps={a.get('allAppsVisible')} expires={exp} visibleApps={apps}")
+        s, fi = call("GET", f"/v1/userInvitations?filter[email]={q}&limit=10")
+        print(f"  filtered invitations -> {s} count={len(fi.get('data', [])) if s == 200 else fi.get('errors')}")
+        if s == 200:
+            for x in fi.get("data", []):
+                if x["id"] not in [y["id"] for y in found_inv] and same(x["attributes"].get("email"), email):
+                    a = x["attributes"]
+                    print(f"  INVITATION (filter only) id={x['id']} roles={a.get('roles')} expires={a.get('expirationDate')}")
+                    found_inv.append(x)
+        if not found_inv:
+            print(f"  no invitation record for {mask(email)}")
+
+        s, apps_resp = call("GET", "/v1/apps?limit=50")
+        for app_rec in apps_resp.get("data", []):
+            if app_rec["id"] not in ("6836153137", "6836101130"):
+                continue
+            print(f"  app {app_rec['attributes'].get('name')} id={app_rec['id']}")
+            s, gs = call("GET", f"/v1/apps/{app_rec['id']}/betaGroups?limit=50")
+            for g in gs.get("data", []):
+                ga = g["attributes"]
+                s2, ts = call("GET", f"/v1/betaGroups/{g['id']}/betaTesters?limit=200")
+                members = [x for x in ts.get("data", []) if same(x["attributes"].get("email"), email)]
+                extra = ""
+                if members:
+                    extra = f" TARGET_IN_GROUP inviteType={members[0]['attributes'].get('inviteType')} state={members[0]['attributes'].get('state')}"
+                print(f"    group {ga.get('name')!r} id={g['id']} internal={ga.get('isInternalGroup')} "
+                      f"testers={len(ts.get('data', []))}{extra}")
+        s, bt = call("GET", f"/v1/betaTesters?filter[email]={q}&limit=10&include=betaGroups")
+        print(f"  betaTesters for {mask(email)} -> {s} count={len(bt.get('data', [])) if s == 200 else bt.get('errors')}")
+        if s == 200:
+            incb = {(x['type'], x['id']): x for x in bt.get('included', [])}
+            for x in bt.get("data", []):
+                a = x["attributes"]
+                gs_ = [incb.get(("betaGroups", r["id"]), {}).get("attributes", {}).get("name", r["id"])
+                       for r in ((x.get("relationships") or {}).get("betaGroups") or {}).get("data") or []]
+                print(f"    tester id={x['id']} inviteType={a.get('inviteType')} state={a.get('state')} groups={gs_}")
