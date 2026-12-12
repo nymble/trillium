@@ -272,3 +272,95 @@ if os.environ.get("CHECK_INVITE") == "1":
                 gs_ = [incb.get(("betaGroups", r["id"]), {}).get("attributes", {}).get("name", r["id"])
                        for r in ((x.get("relationships") or {}).get("betaGroups") or {}).get("data") or []]
                 print(f"    tester id={x['id']} inviteType={a.get('inviteType')} state={a.get('state')} groups={gs_}")
+
+
+# --- Write: refresh one App Store Connect user invitation (RESEND_INVITE=1). ---
+if os.environ.get("RESEND_INVITE") == "1":
+    import urllib.parse
+    from datetime import datetime, timezone
+
+    email = os.environ.get("ASC_INVITE_EMAIL", "").strip()
+    first = os.environ.get("ASC_INVITE_FIRST", "Benjamin").strip() or "Benjamin"
+    last = os.environ.get("ASC_INVITE_LAST", "Cli").strip() or "Cli"
+    print("== Invite refresh")
+    if not email:
+        print("  ASC_INVITE_EMAIL not set"); sys.exit(1)
+
+    def same(a, b):
+        return (a or "").strip().lower() == (b or "").strip().lower()
+
+    def parse(v):
+        try:
+            return datetime.fromisoformat(v.replace("Z", "+00:00"))
+        except Exception:
+            return None
+
+    def users_has():
+        s, u = call("GET", "/v1/users?limit=200")
+        return any(same(x["attributes"].get("username"), email) for x in u.get("data", []))
+
+    def invites_for():
+        s, inv = call("GET", "/v1/userInvitations?limit=200&include=visibleApps")
+        inc = {(x['type'], x['id']): x for x in inv.get('included', [])}
+        out = []
+        for x in inv.get("data", []):
+            if same(x["attributes"].get("email"), email):
+                apps = [inc.get(("apps", r["id"]), {}).get("attributes", {}).get("name", r["id"])
+                        for r in ((x.get("relationships") or {}).get("visibleApps") or {}).get("data") or []]
+                out.append((x, apps))
+        return out
+
+    if users_has():
+        print(f"  {mask(email)} IS an ASC user now; not sending an invitation (group add is a separate step)")
+        sys.exit(0)
+
+    now = datetime.now(timezone.utc)
+    existing = invites_for()
+    live = [(x, apps) for x, apps in existing
+            if parse(x["attributes"].get("expirationDate")) and parse(x["attributes"].get("expirationDate")) > now]
+    if live:
+        x, apps = live[0]
+        print(f"  a pending invitation already exists id={x['id']} expires={x['attributes'].get('expirationDate')}; leaving it")
+    else:
+        for x, apps in existing:
+            s, r = call("DELETE", f"/v1/userInvitations/{x['id']}")
+            print(f"  cancel stale invitation id={x['id']} expires={x['attributes'].get('expirationDate')} -> {s} {r.get('errors', '') if isinstance(r, dict) else ''}")
+        body = {"data": {
+            "type": "userInvitations",
+            "attributes": {
+                "email": email,
+                "firstName": first,
+                "lastName": last,
+                "roles": ["MARKETING"],
+                "allAppsVisible": False,
+                "provisioningAllowed": False,
+            },
+            "relationships": {"visibleApps": {"data": [
+                {"type": "apps", "id": "6836153137"},
+                {"type": "apps", "id": "6836101130"},
+            ]}},
+        }}
+        created = False
+        for attempt in range(1, 6):
+            if attempt > 1:
+                time.sleep(30)
+                TOK = token()
+            s, r = call("POST", "/v1/userInvitations", body)
+            attrs = (r.get("data") or {}).get("attributes", {}) if isinstance(r, dict) else {}
+            new_id = (r.get("data") or {}).get("id") if isinstance(r, dict) else None
+            print(f"  create attempt {attempt} -> {s} id={new_id} roles={attrs.get('roles')} "
+                  f"allApps={attrs.get('allAppsVisible')} expires={attrs.get('expirationDate')} "
+                  f"errors={r.get('errors', '') if isinstance(r, dict) else ''}")
+            if s in (200, 201):
+                created = True
+                break
+            if "DUPLICATE" not in str(r).upper() and s != 409:
+                break
+        time.sleep(3)
+        for x, apps in invites_for():
+            a = x["attributes"]
+            print(f"  VERIFY invitation id={x['id']} {mask(email)} roles={a.get('roles')} "
+                  f"allApps={a.get('allAppsVisible')} provisioning={a.get('provisioningAllowed')} "
+                  f"expires={a.get('expirationDate')} visibleApps={apps}")
+        if not created:
+            print("  no new invitation was created")
