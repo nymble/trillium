@@ -29,40 +29,64 @@ enum AppTab: Hashable {
     case home, presets, sensors, settings
 }
 
-/// Four simple top-level screens; everything detailed lives under Settings.
+/// The landing screen first (LaunchView), then either the phone
+/// instruments (PhoneHomeView) or the four device screens; everything
+/// detailed lives under Settings.
 struct ContentView: View {
     @EnvironmentObject var model: AppModel
-    @State private var showSplash = !ProcessInfo.processInfo.arguments.contains("--skip-splash")
+    @State private var showLanding = ContentView.landingAtLaunch
+    @State private var openHandpan = false
+
+    /// Tests and screenshots skip the landing with --skip-splash or --entry=.
+    static var landingAtLaunch: Bool {
+        let args = ProcessInfo.processInfo.arguments
+        return !args.contains("--skip-splash") && !args.contains { $0.hasPrefix("--entry=") || $0.hasPrefix("--open=") }
+    }
 
     var body: some View {
         ZStack {
-            TabView(selection: $model.tab) {
-                HomeView().tabItem { Label("Home", systemImage: "house") }.tag(AppTab.home)
-                PresetsView().tabItem { Label("Presets", image: "icon-presets") }.tag(AppTab.presets)
-                SensorsView().tabItem { Label("Sensors", image: "icon-live-monitor") }.tag(AppTab.sensors)
-                SettingsView().tabItem { Label("Settings", systemImage: "gearshape") }.tag(AppTab.settings)
-            }
-            if showSplash {
-                SplashView(skip: { withAnimation(.easeOut(duration: 0.15)) { showSplash = false } })
+            if model.entry == .phone {
+                PhoneHomeView(openHandpan: $openHandpan)
                     .transition(.opacity)
-                    .zIndex(1)
+            } else {
+                TabView(selection: $model.tab) {
+                    HomeView().tabItem { Label("Home", systemImage: "house") }.tag(AppTab.home)
+                    PresetsView().tabItem { Label("Presets", image: "icon-presets") }.tag(AppTab.presets)
+                    SensorsView().tabItem { Label("Sensors", image: "icon-live-monitor") }.tag(AppTab.sensors)
+                    SettingsView().tabItem { Label("Settings", systemImage: "gearshape") }.tag(AppTab.settings)
+                }
+                .transition(.opacity)
+            }
+            if showLanding {
+                LaunchView { choice in
+                    model.entry = choice
+                    withAnimation(.easeOut(duration: 0.35)) { showLanding = false }
+                }
+                .transition(.opacity)
+                .zIndex(1)
             }
         }
+        .animation(.easeOut(duration: 0.25), value: model.entry)
         .onAppear { applyLaunchOverrides() }
-        .task {
-            // Intro: 0.95 s on screen plus a 0.25 s fade = 1.2 s; a tap skips it.
-            guard showSplash else { return }
-            try? await Task.sleep(nanoseconds: 950_000_000)
-            withAnimation(.easeOut(duration: 0.25)) { showSplash = false }
-        }
     }
 
-    /// Simulator and screenshot helpers (`--skip-splash`, `--tab=home|presets|sensors|settings|instrument`,
-    /// `--instrument-demo` for synthetic motion in the instrument view).
+    /// Simulator and screenshot helpers (--skip-splash, --entry=phone|device,
+    /// --open=handpan, --tab=home|presets|sensors|settings|instrument,
+    /// --instrument-demo for synthetic motion in the instrument view).
     /// Ignored in normal launches; the iOS Simulator has no USB MIDI device.
     private func applyLaunchOverrides() {
         let args = ProcessInfo.processInfo.arguments
+        if let arg = args.first(where: { $0.hasPrefix("--entry=") }),
+           let e = EntryChoice(rawValue: String(arg.dropFirst("--entry=".count))) {
+            model.entry = e
+        }
+        if args.contains("--open=handpan") {
+            model.entry = .phone
+            openHandpan = true
+        }
         if let arg = args.first(where: { $0.hasPrefix("--tab=") }) {
+            // Tabs are the device screens.
+            if !args.contains(where: { $0.hasPrefix("--entry=") }) { model.entry = .device }
             switch String(arg.dropFirst("--tab=".count)) {
             case "home": model.tab = .home
             case "presets": model.tab = .presets
@@ -75,51 +99,6 @@ struct ContentView: View {
             }
         }
         if args.contains("--instrument-demo") { model.startInstrumentDemo() }
-    }
-}
-
-/// Startup intro (≤ 1.2 s, tap to skip): the Light trails key visual draws
-/// itself as rose curves r = cos 3θ, then the approved lockup appears below
-/// it. The Rhodonea mark is never animated, redrawn or recoloured (brand/BRAND.md
-/// section 2); the lockup image is shown as is. With Reduce Motion the trails
-/// appear without drawing.
-struct SplashView: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var drawn: CGFloat = 0
-    @State private var lockupShown = false
-    var skip: () -> Void
-
-    init(skip: @escaping () -> Void = {}) { self.skip = skip }
-
-    var body: some View {
-        ZStack {
-            Rectangle().fill(Color.Trillium.black).ignoresSafeArea()
-            VStack(spacing: 24) {
-                LightTrails(progress: drawn)
-                    .frame(width: 220, height: 220)
-                    .accessibilityHidden(true)
-                VStack(spacing: 14) {
-                    // Approved lockup (brand/wordmark/lockup-primary-transparent.svg): signal mark, warm-white word.
-                    Image("lockup-primary")
-                        .resizable().scaledToFit().frame(width: 260)
-                        .accessibilityLabel("Trillium")
-                    Text("Motion and touch to play any synth or music app").foregroundStyle(Color.Trillium.ash)
-                }
-                .opacity(lockupShown ? 1 : 0)
-            }
-        }
-        .contentShape(Rectangle())
-        .onTapGesture { skip() }
-        .accessibilityAddTraits(.isButton)
-        .accessibilityHint("Skips the intro")
-        .onAppear {
-            if reduceMotion {
-                drawn = 1; lockupShown = true
-            } else {
-                withAnimation(.easeOut(duration: 0.65)) { drawn = 1 }
-                withAnimation(.easeOut(duration: 0.3).delay(0.35)) { lockupShown = true }
-            }
-        }
     }
 }
 

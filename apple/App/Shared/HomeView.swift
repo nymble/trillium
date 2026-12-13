@@ -34,6 +34,7 @@ struct HomeView: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
+                    PlayOnDeviceCard()
                     ConnectionCard()
                     FirmwareCard()
                     if model.session.isReady { NowPlayingCard() }
@@ -185,5 +186,30 @@ struct RoutingList: View {
             }
             if lines.isEmpty { Text("Nothing is mapped.").foregroundStyle(.secondary) }
         }
+    }
+}
+
+/// Switch to the phone instruments (Phone mode) from the device screens.
+struct PlayOnDeviceCard: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        Button { model.entry = .phone } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "hand.tap").font(.title3).foregroundStyle(Color.Trillium.signal).frame(width: 30)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Play on \(ThisDevice.name)").font(.headline)
+                    Text("Handpan and other instruments, no device needed.").font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").foregroundStyle(.secondary)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 20).fill(Color.Trillium.graphite))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("switch-to-phone")
     }
 }
