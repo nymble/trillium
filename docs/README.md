@@ -79,6 +79,8 @@ The repository design for the same area is [instrument-router.md](instrument-rou
 | [research/motion-mapping.md](research/motion-mapping.md) | Research report: mapping inertial sensors to musical action |
 | [research/microphone.md](research/microphone.md) | Onboard PDM microphone: constraints and a test path |
 | [research/xiao-mcu-midi-comparison.md](research/xiao-mcu-midi-comparison.md) | XIAO MCU comparison for multi-mode MIDI controllers |
+| [research/phone-instruments-survey.md](research/phone-instruments-survey.md) | Research paper 1: motion and touch musical instruments on mobile phones, single- and multi-player, with bibliography (see the [charter](CHARTER.md#10-research-track)) |
+| [research/playable-intelligence-ai.md](research/playable-intelligence-ai.md) | Research paper 2: AI in motion-and-touch instruments and multi-human/AI ensembles, building on paper 1 |
 
 ## Brand
 

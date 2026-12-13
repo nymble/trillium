@@ -100,12 +100,12 @@ The installed app is **device-first**: a splash of at most 1.2 s, then four tabs
 
 ## 10. Research track
 
-In parallel with the app work, two documents are being written outside this repository and will be linked here when reviewed:
+Two research papers sit alongside the app work, in this repository:
 
-1. A review of academic (NIME and related) and commercial phone instruments that use motion and touch to play music: categories of players (single person, multi-person, device-as-sensor, generative, "no keyboard" designs such as Music Mouse or generative-music apps), the algorithms each uses, and a bibliography.
-2. A follow-on paper on where AI fits the most interesting scenarios: better instruments, which problems are solved, and viable multi-human plus AI music.
+1. [Motion and Touch Musical Instruments on Mobile Phones: A Survey of Paradigms, Algorithms, and Ensemble Systems](research/phone-instruments-survey.md) (Paper 1): a review of academic (NIME and related) and commercial phone instruments that use motion and touch to play music. It sorts them into nine single-player paradigms and five multi-player topologies, describes the sensing, mapping and synthesis algorithms of each, and ends with design requirements for Trillium Sense and a bibliography.
+2. [Playable Intelligence: AI in Motion-and-Touch Instruments and Multi-Human/AI Ensembles](research/playable-intelligence-ai.md) (Paper 2): where AI fits the most interesting scenarios from Paper 1: how to make better instruments, which problems AI solves and where it makes them worse, and how to make viable multi-human plus AI music.
 
-Neither is a product commitment. Findings may add or reorder instruments in [ux-step-through.md](ux-step-through.md).
+Both are research for review, not a product commitment. Their findings may add or reorder instruments in [ux-step-through.md](ux-step-through.md).
 
 ## 11. Terminology
 

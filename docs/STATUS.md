@@ -52,7 +52,7 @@ The product is now **iPhone-first**: a usable instrument from the phone alone, o
 3. **Voices:** a Rust bridge versus Swift voices (the bell voice is Swift on AVAudioEngine today).
 4. **Phone sensors:** background use versus screen-on only (screen-on only today).
 5. **Charter questions** (see the end of [ux-step-through.md](ux-step-through.md)): Handpan naming and trademark check, first instrument list, phone tab bar, the local network prompt for Network MIDI, haptics default, touch-to-audio latency budget.
-6. **Research track:** the phone-instrument literature review (NIME and commercial) and the AI-and-instruments paper are in progress outside the repository; link them from the charter when reviewed.
+6. **Research track:** the phone-instrument review ([research/phone-instruments-survey.md](research/phone-instruments-survey.md)) and the AI-and-instruments paper ([research/playable-intelligence-ai.md](research/playable-intelligence-ai.md)) are now in the repository and linked from the [charter](CHARTER.md#10-research-track); both are for review.
 
 ## 5. Known gaps
 
