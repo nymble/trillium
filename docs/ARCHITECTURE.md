@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial -->
 # Architecture
 
-Overview of how Trillium fits together: the board firmware, the Rust crates, the Apple app and
+Product direction (iPhone-first instruments, Phone or Device, full-screen instruments, built-in audio by default) is in the [charter](CHARTER.md); sections 1 to 8 below describe what is built today, and section 9 describes the target architecture for the charter and where it differs. Overview of how Trillium fits together: the board firmware, the Rust crates, the Apple app and
 its Swift package **TrillKit**, the instrument router, the bell voice, phone sensors, the app
 targets, and CI and TestFlight. Current state (builds, decisions, gaps) is in [STATUS.md](STATUS.md);
 the full list of documents is in the [documentation index](README.md).
@@ -141,3 +141,53 @@ workflow for the privacy, support and marketing URLs.
 TestFlight groups: internal "Trillium internal" (has access to all builds) and external
 "Trillium". External builds need Beta App Review; a second submission while one is in review
 returns 422 `ANOTHER_BUILD_IN_REVIEW`.
+
+## 9. Target architecture for the charter (not built)
+
+Direction: [CHARTER.md](CHARTER.md). Ordered plan with files: [ux-step-through.md](ux-step-through.md). Everything in this section is **design**; sections 1 to 8 are what exists.
+
+### 9.1 Sensor sources
+
+The iPhone becomes a sensor source beside the board, with one event vocabulary:
+
+```text
+ iPhone: Core Motion (orientation, rotation rate, user acceleration) + multi-touch (id, x, y, phase, force)
+ Board : USB/BLE telemetry and port 1 gestures (existing: TrillKit Telemetry, ImpulseEngine)
+            │
+            ▼
+   SensorEvent  (orientation | rotation | acceleration | strike(velocity) | touch(id,x,y,phase,force) | position)
+            │
+            ▼
+   PhoneInstrument  (basic: direct mapping;  generative: events steer a music graph)
+            │  MIDI bytes (+ visual state, haptic cue)
+            ▼
+   Instrument router (existing)  ──►  "This iPhone" built-in synth (default)
+                                  ──►  USB / MIDI apps  (virtual source, direct sends)
+                                  ──►  Bluetooth LE MIDI
+                                  ──►  Network MIDI (RTP-MIDI)  [new destination]
+```
+
+- Today's pure logic stays pure and Linux-testable: `PhoneMotion.swift` (mapping), `Handpan.swift` (scales), `InstrumentRouter.swift`. New logic (`PhoneInstrument` protocol, `PhoneHandpan`, `HandpanVoice`, the catalogue) goes in TrillKit for the same reason.
+- The Core Motion reader (`PhoneSensorsEngine`, now inside `PhoneSensorsView.swift`) moves to its own file and publishes `SensorEvent`s; it still reads only while an instrument is on screen and the app is in front, with no permission prompt.
+- The board path is unchanged: it can feed the same instruments as another sensor source.
+
+### 9.2 Phone instruments
+
+`PhoneInstrument` (TrillKit protocol): takes sensor events, returns MIDI bytes and a small visual state. A catalogue (`PhoneInstrumentCatalog`) lists them with name, summary and kind (basic or generative). The SwiftUI host (`InstrumentHost`) presents any instrument full screen, runs the sensor source and haptics, and ends all notes on close. First instruments: **Handpan** (touch plus sensors), **Motion** (today's Phone sensors), **Bell**.
+
+### 9.3 Audio
+
+The built-in synth stays inside the existing audio engine host (`SilentAudioKeepAlive` on iOS, `LocalVoicePlayer` on macOS, through `VoiceSlot`). `VoiceSlot` generalises from `BellVoice` to a local-voice protocol so a **polyphonic** handpan voice can be installed; real-time rules are unchanged (no allocation or lock waits in render). Voices to be added are a design choice already listed in [STATUS.md](STATUS.md) (Swift voices versus a Rust bridge).
+
+### 9.4 Output
+
+`RouteDestination` gains `network` (Network MIDI through `MIDINetworkSession`). A thin "Play on" picker per instrument builds a `RouterConfig` through the existing `AppModel+Output.swift`; the full router table stays in Settings › Output. Default stays "This iPhone"; default routes for existing sources do not change.
+
+### 9.5 App shell
+
+`ContentView` chooses the shell by a persisted entry choice: **Phone** (instrument list, then full-screen instruments; a reduced tab bar) or **Device** (today's Home, Presets, Sensors and Settings, reworded around instruments and configurations). The launch screen (`LaunchView`, `ScopeTrace`) replaces the 1.2 s splash; the Light trails curve (`RoseCurve`, r = cos 3θ) is the root of the animated trace.
+
+### 9.6 What does not change
+
+Firmware, the SysEx configuration protocol, the board's USB-MIDI behaviour, the bootloader and SoftDevice safety rules, signing and the TestFlight workflow.
+

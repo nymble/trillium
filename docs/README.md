@@ -2,10 +2,11 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial -->
 # Documentation index
 
-Start here. Three pages give a new agent or contributor the whole picture:
+Start here. Four pages give a new agent or contributor the whole picture:
 
 | Read first | What it is |
 |---|---|
+| [CHARTER.md](CHARTER.md) | **Charter:** the product direction. A usable iPhone-first instrument (Phone or Device), full-screen instruments, Handpan first, built-in audio by default, MIDI over USB, Bluetooth or Ethernet |
 | [STATUS.md](STATUS.md) | **Current status:** what is merged, TestFlight builds r12 and r13, open decisions, known gaps, App Store carry-overs, kept branches and the checkpoint tag |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | **Architecture:** firmware, Rust crates, TrillKit, the instrument router, the bell voice, phone sensors, the app targets, CI and TestFlight |
 | [../CHANGELOG.md](../CHANGELOG.md) | Every change, newest first (Unreleased on top) |
@@ -29,6 +30,7 @@ The repository design for the same area is [instrument-router.md](instrument-rou
 | Document | What it covers |
 |---|---|
 | [instrument-router.md](instrument-router.md) | Instrument router (Settings › Output): sources, destinations, per-route filters; the local bell voice ("This device"); the experimental phone sensors screen |
+| [ux-step-through.md](ux-step-through.md) | **Trillium Sense UX step-through plan:** six ordered steps from today's screens to the charter, with the Swift files each step touches |
 | [apple-app.md](apple-app.md) | **Trillium**, the companion app for Mac, iPhone and iPad: screens, TrillKit, build, run, signing, TestFlight archive |
 | [instrument-view.md](instrument-view.md) | Instrument view prototype (handpan): strikes in 8 directions, scales, App-generated MIDI, Reconnect MIDI and direct sends |
 | [test-kit.md](test-kit.md) | Trill test kit: Mac app, iOS Simulator app and matching firmware from one commit |
@@ -77,6 +79,8 @@ The repository design for the same area is [instrument-router.md](instrument-rou
 | [research/motion-mapping.md](research/motion-mapping.md) | Research report: mapping inertial sensors to musical action |
 | [research/microphone.md](research/microphone.md) | Onboard PDM microphone: constraints and a test path |
 | [research/xiao-mcu-midi-comparison.md](research/xiao-mcu-midi-comparison.md) | XIAO MCU comparison for multi-mode MIDI controllers |
+| [research/phone-instruments-survey.md](research/phone-instruments-survey.md) | Research paper 1: motion and touch musical instruments on mobile phones, single- and multi-player, with bibliography (see the [charter](CHARTER.md#10-research-track)) |
+| [research/playable-intelligence-ai.md](research/playable-intelligence-ai.md) | Research paper 2: AI in motion-and-touch instruments and multi-human/AI ensembles, building on paper 1 |
 
 ## Brand
 

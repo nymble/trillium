@@ -1,6 +1,6 @@
 # Instructions for Claude (and other coding agents)
 
-Start with [docs/STATUS.md](docs/STATUS.md) (current status, TestFlight builds, open decisions, gaps) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (architecture). [docs/README.md](docs/README.md) indexes every document. [docs/CLAUDE_HANDOFF.md](docs/CLAUDE_HANDOFF.md) is an older 0.6.0 checkpoint with build/test commands, hardware evidence, flashing rules and an App Store checklist.
+Start with [docs/STATUS.md](docs/STATUS.md) (current status, TestFlight builds, open decisions, gaps) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (architecture). [docs/CHARTER.md](docs/CHARTER.md) is the product charter (iPhone-first usable instrument; read it before changing app screens) and [docs/ux-step-through.md](docs/ux-step-through.md) the ordered UI plan. [docs/README.md](docs/README.md) indexes every document. [docs/CLAUDE_HANDOFF.md](docs/CLAUDE_HANDOFF.md) is an older 0.6.0 checkpoint with build/test commands, hardware evidence, flashing rules and an App Store checklist.
 
 Naming: the app is **Trillium**; **Trill** is the Bela sensor (and the firmware, USB device, protocol, crates, `TrillKit` and the repo keep that name).
 
