@@ -30,6 +30,7 @@ Trillium is the Apple app. Trill is the name of the firmware, this repository, a
 
 ## Documentation
 
+- **[Charter](docs/CHARTER.md)**: the product direction, a usable iPhone-first instrument (Phone or Device) with built-in audio by default and MIDI over USB, Bluetooth or Ethernet; plan: [UX step-through](docs/ux-step-through.md).
 - **[Documentation index](docs/README.md)**: every document in one list. New agents: start with **[current status](docs/STATUS.md)** and **[architecture](docs/ARCHITECTURE.md)**.
 - [USB MIDI](docs/usb-midi.md): what the XIAO presents to macOS/iOS, setup, hardware acceptance procedure, latency targets.
 - [Apple app (Mac + iPhone)](docs/apple-app.md): **Trillium**, the companion app: device, monitor, mapping, presets, Mac firmware assistant; build, run, sign with your own team.

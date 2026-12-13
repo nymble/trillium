@@ -36,11 +36,15 @@ The named models, and how a board should be described, are in the [hardware READ
 
 Other combinations are possible. Describe a board by its model plus a capability list (battery, BLE, LED, buttons, linear touch sensor, microphone), not by the model name alone.
 
+## Product direction (2026-12-12)
+
+The Apple app is becoming an **iPhone-first instrument**: Phone (the iPhone's own sensors and touch) or Device (a USB or Bluetooth LE board), full-screen instruments, **Handpan** first, built-in audio by default, MIDI to USB, Bluetooth or Ethernet as options. See [CHARTER.md](CHARTER.md) and [ux-step-through.md](ux-step-through.md). Board hardware, firmware and protocol plans below are unchanged.
+
 ## Planned terminology (UI and docs)
 
 These are planned wording changes. They are recorded here only; **this change does not edit the app**.
 
-- The Home page and docs should talk about **instruments** (interactive setups) and **configurations** (saved settings), not different "sounds". The Home page becomes an instrument picker. Settings such as *Sound & mapping* and *Change sound* should follow the same wording.
+- The launch screen offers **Phone** or **Device** ([charter](CHARTER.md#3-first-screen-launch-experience)). The Home page and docs should talk about **instruments** (interactive setups) and **configurations** (saved settings), not different "sounds". The Home page becomes an instrument picker. Settings such as *Sound & mapping* and *Change sound* should follow the same wording.
 - The Sensors chart label **Bela** should become **Linear sensor**. Bela remains credited in the hardware docs, because the Trill Flex is the part in use.
 
 ## Device identification

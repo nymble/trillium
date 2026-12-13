@@ -4,7 +4,7 @@
 
 Written 2026-12-07 (PT), after the cleanup of branches and pull requests. Re-check anything
 that can change with `git log`, `gh pr list` and `gh run list`. Architecture:
-[ARCHITECTURE.md](ARCHITECTURE.md). All documents: [index](README.md).
+[ARCHITECTURE.md](ARCHITECTURE.md). Product direction: [CHARTER.md](CHARTER.md). All documents: [index](README.md).
 
 ## 1. Checkpoint
 
@@ -41,18 +41,25 @@ read-only. The iOS upload reported the known warning 90725 (SDK version; due bef
 - Earlier: instrument view prototype (#30), release 0.8.0 (#31), Xcode 26 TestFlight archives (#33),
   brand kit (#27), BLE controls and battery (#26), BLE-MIDI build option (#25).
 
+## 3a. Product direction (2026-12-12)
+
+The product is now **iPhone-first**: a usable instrument from the phone alone, or from a USB or Bluetooth LE board, simple and attractive from the first minute. See [CHARTER.md](CHARTER.md). The app today is still device-first (four tabs that assume a board; the phone plays only through Settings › Experimental › Phone sensors). The ordered plan to close that gap is [ux-step-through.md](ux-step-through.md): (1) launch screen and Phone / Device choice, (2) phone instrument list, (3) full-screen instrument host and phone sensor source, (4) Handpan, (5) output (built-in audio default; USB, Bluetooth, Network MIDI), (6) device-path copy, retiring Experimental, screenshots. **None of it is implemented yet; docs only.**
+
 ## 4. Open decisions
 
 1. **Mute the board's own notes** when the app plays them: needs a firmware setting.
 2. **T-Base link:** Bluetooth first, then network MIDI.
 3. **Voices:** a Rust bridge versus Swift voices (the bell voice is Swift on AVAudioEngine today).
 4. **Phone sensors:** background use versus screen-on only (screen-on only today).
+5. **Charter questions** (see the end of [ux-step-through.md](ux-step-through.md)): Handpan naming and trademark check, first instrument list, phone tab bar, the local network prompt for Network MIDI, haptics default, touch-to-audio latency budget.
+6. **Research track:** the phone-instrument literature review (NIME and commercial) and the AI-and-instruments paper are in progress outside the repository; link them from the charter when reviewed.
 
 ## 5. Known gaps
 
 - The router, bell voice and phone sensors have **not been tried on a real device** yet.
 - **Bell voice latency is unmeasured** (expected one or two audio buffers).
 - **"Remote devices" is a stub** ("Coming later"); its routes are kept but deliver nothing.
+- **Charter gaps (not built):** no Phone / Device first screen, no phone instrument list, no full-screen phone instrument, no touch-played Handpan on the phone, no polyphonic built-in voice (the bell voice is monophonic), no haptics, no Network MIDI destination. See [ux-step-through.md](ux-step-through.md).
 
 ## 6. App Store carry-overs
 

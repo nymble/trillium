@@ -7,6 +7,8 @@ what it sent before the router existed.
 > **Status:** experimental. TrillKit parts are unit-tested; not yet tried on a
 > physical iPhone, iPad or Mac with a board.
 
+> **Direction (2026-12-12):** the router stays the engine behind a simpler "Play on" choice on each phone instrument (this iPhone by default; USB or MIDI apps; Bluetooth; Network MIDI, which is planned and not built). Phone sensors become one source among the phone instruments, and the experimental screen is to be folded into the Motion instrument. See [CHARTER.md](CHARTER.md#7-output-internal-audio-by-default-midi-optional) and [ux-step-through.md](ux-step-through.md) steps 3 and 5.
+
 ## Router (Settings › Output)
 
 | Source | What it is |
