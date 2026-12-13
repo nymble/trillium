@@ -132,6 +132,8 @@ final class AppModel: ObservableObject {
     var bellFramesSeen = 0
 
     // Navigation
+    /// Phone instruments or the device screens (LaunchView.swift); saved.
+    @Published var entry: EntryChoice = EntryChoice.saved { didSet { entry.save() } }
     @Published var tab: AppTab = .home
     @Published var settingsPath: [SettingsPage] = []
 
