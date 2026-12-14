@@ -26,8 +26,8 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-          MODE: "list"
-          REVOKE_IDS: ""
+          MODE: "revoke"
+          REVOKE_IDS: "HH88Q32F35,W9N599AGVQ,T96P889ZC2,X4NWK36AQD,YXLF89LH3C,S86XP2X4U4,DFS7ZXSP85,DAUTVZPD62,5JN97QJ6WX,HGSPBW95RR"
           BUNDLE_ID: "net.nymbus.trillium"
           OUT_DIR: signing-out
         run: python3 tools/asc_signing.py
