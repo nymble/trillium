@@ -34,6 +34,10 @@ class PickSimulatorTests(unittest.TestCase):
         chosen = ps.pick(d, "iphone")
         self.assertEqual(chosen["udid"], "new")
 
+    def test_iphone_skips_foldable_duo_when_a_phone_exists(self):
+        d = devices(**{"iOS-27-2": [("iPhone Duo", "duo", True), ("iPhone 17", "phone", True)]})
+        self.assertEqual(ps.pick(d, "iphone")["udid"], "phone")
+
     def test_ipad_prefers_pro_on_newest_runtime(self):
         d = devices(
             **{
