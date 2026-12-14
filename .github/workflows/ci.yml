@@ -113,7 +113,8 @@ jobs:
 
   apple:
     name: Apple apps (macOS + iOS, unsigned) and TrillKit tests
-    runs-on: macos-15
+    # xcode-27 runner image: Xcode 27.x and the iOS 27 SDK (ITMS-90725).
+    runs-on: xcode-27
     # The apps carry the firmware built by the firmware job from this commit.
     needs: firmware
     timeout-minutes: 45
@@ -125,6 +126,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Select Xcode 27 (iOS 27 SDK)
+        run: apple/scripts/select_xcode.sh 27.2
       - name: Toolchain
         run: |
           sw_vers

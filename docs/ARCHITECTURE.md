@@ -126,7 +126,7 @@ Details: [apple-app.md](apple-app.md).
 | Workflow | Trigger | What |
 |---|---|---|
 | `ci.yml` "CI" | push to `main`, pull requests, manual | fmt, clippy, Rust tests, thumbv7em check, protocol vectors, tool tests; firmware link and UF2 check; unsigned macOS and iOS apps and TrillKit tests (macOS 15); test kit; cross-builds (aarch64 musl, armv7 musl) |
-| `testflight.yml` "TestFlight upload (opt-in)" | manual dispatch from any branch | Archives TrilliumIOS and/or TrilliumMac on `macos-26` (Xcode 26) with cloud-managed signing; `upload` uploads with altool; `build_number` sets the Apple build number (0.8.0 rN = build N). Never submits for review |
+| `testflight.yml` "TestFlight upload (opt-in)" | manual dispatch from any branch | Archives TrilliumIOS and/or TrilliumMac on `xcode-27` (Xcode 27.2, iOS 27 SDK) with cloud-managed signing; `upload` uploads with altool; `build_number` sets the Apple build number (0.8.0 rN = build N). Never submits for review |
 | `ios-dev-ipa.yml` | manual | Development IPA (opt-in) |
 | `release.yml` | tags `v*.*.*` | Release artifacts and a draft release |
 
