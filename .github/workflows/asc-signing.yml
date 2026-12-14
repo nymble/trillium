@@ -1,0 +1,33 @@
+# Copyright (C) 2026 Paul Lambert
+# SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+# Signing certificate maintenance through the App Store Connect API.
+# Runs only on pushes to this branch. Never prints key material.
+name: Signing maintenance (ASC API)
+
+on:
+  push:
+    branches: [ci/asc-signing]
+    paths: [.github/workflows/asc-signing.yml, tools/asc_signing.py]
+
+permissions:
+  contents: read
+
+jobs:
+  signing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m pip install --quiet "pyjwt[crypto]==2.10.1"
+      - name: Certificates
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          MODE: "list"
+          REVOKE_IDS: ""
+          BUNDLE_ID: "net.nymbus.trillium"
+          OUT_DIR: signing-out
+        run: python3 tools/asc_signing.py
