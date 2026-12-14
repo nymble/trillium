@@ -181,7 +181,7 @@ if mode == "create":
 if "builds" in modes:
     target = os.environ.get("BUILD", "")
     app = os.environ.get("ASC_APP_ID", "6836153137")
-    s, b = call("GET", f"/v1/builds?filter[app]={app}&filter[version]={target}&include=preReleaseVersion&limit=10")
+    s, b = call("GET", f"/v1/builds?filter[app]={app}&filter[version]={target}&include=preReleaseVersion,betaGroups,buildBetaDetail&limit=10")
     inc = {(x["type"], x["id"]): x for x in b.get("included", [])}
     for x in b.get("data", []):
         pv = inc.get(("preReleaseVersions", (x["relationships"]["preReleaseVersion"]["data"] or {}).get("id")), {})
@@ -189,6 +189,8 @@ if "builds" in modes:
         print("build", target, pv.get("attributes", {}).get("platform"), pv.get("attributes", {}).get("version"),
               a.get("processingState"), "expired" if a.get("expired") else "", (a.get("uploadedDate") or "")[:19],
               "minOs", a.get("minOsVersion"), "issues:", a.get("buildAudienceType"))
-        s3, d = call("GET", f"/v1/builds/{x['id']}/diagnosticSignatures?limit=5")
-        if s3 == 200 and d.get("data"):
-            print("  diagnostics", len(d["data"]))
+        groups = [inc.get(("betaGroups", g["id"]), {}).get("attributes", {}).get("name")
+                  for g in (x["relationships"].get("betaGroups", {}).get("data") or [])]
+        bd = inc.get(("buildBetaDetails", (x["relationships"].get("buildBetaDetail", {}).get("data") or {}).get("id")), {})
+        print("  groups", groups, "internal", bd.get("attributes", {}).get("internalBuildState"),
+              "external", bd.get("attributes", {}).get("externalBuildState"))
