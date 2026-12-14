@@ -159,7 +159,9 @@ write_export_options() {
       profile="${IOS_PROFILE_NAME:-}"
     else
       profile="${MAC_PROFILE_NAME:-}"
-      installer="  <key>installerSigningCertificate</key><string>Mac Installer Distribution</string>"
+      # The API calls this type Mac Installer Distribution; the certificate's
+      # common name is "3rd Party Mac Developer Installer: ...".
+      installer="  <key>installerSigningCertificate</key><string>3rd Party Mac Developer Installer</string>"
     fi
     cat > "$path" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
