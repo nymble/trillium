@@ -208,7 +208,9 @@ PLIST
   if [ "$SIGNING_STYLE" = manual ]; then
   # Manual: the stored Apple Distribution identity and the installed App
   # Store profiles. Only the app targets read this file (not the TrillKit
-  # package), so the profile specifiers do not leak into it.
+  # package), so the profile specifiers do not leak into it. The identity
+  # is also passed on the xcodebuild command line, because the generated
+  # project sets an iOS identity at target level, which beats this file.
   printf 'CODE_SIGN_STYLE = Manual\n'
   printf 'CODE_SIGN_IDENTITY = Apple Distribution\n'
   printf 'CODE_SIGN_IDENTITY[sdk=macosx*] = Apple Distribution\n'
@@ -294,6 +296,8 @@ archive_one() {
     echo "Archiving $scheme ($destination) with manual signing (Apple Distribution, stored profile) -> $archive"
     xcodebuild -project "$PROJECT" -scheme "$scheme" -configuration Release \
       -destination "$destination" -archivePath "$archive" \
+      CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="$TEAM_ID" \
+      CODE_SIGN_IDENTITY="Apple Distribution" \
       CURRENT_PROJECT_VERSION="$BUILD" \
       archive
     verify_archive "$archive" "$scheme"
