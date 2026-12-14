@@ -283,6 +283,8 @@ cleanup() {
   rm -f apple/Config/Local.xcconfig
   [ -n "$CREATED_KEY" ] && rm -f "$CREATED_KEY"
   [ -n "$ALTOOL_KEY_COPY" ] && rm -f "$ALTOOL_KEY_COPY"
+  # An empty ALTOOL_KEY_COPY (no upload) must not become the exit status.
+  return 0
 }
 trap cleanup EXIT
 
