@@ -7,6 +7,7 @@ certificate holder names are reduced to initials (API-created names kept).
 
 MODE=list    list certificates, bundle IDs and profiles
 MODE=revoke  revoke REVOKE_IDS (development certificate types only)
+MODE=builds  processing state of BUILD (add to another mode with a comma)
 MODE=create  create an Apple Distribution and a Mac Installer Distribution
              certificate from CSR_DIST / CSR_INST and App Store profiles for
              BUNDLE_ID; writes them to OUT_DIR (public data only)
@@ -96,7 +97,8 @@ def describe(c):
             "activated": a.get("activated")}
 
 
-mode = os.environ.get("MODE", "list")
+modes = set(os.environ.get("MODE", "list").split(","))
+mode = "create" if "create" in modes else "revoke" if "revoke" in modes else "list" if "list" in modes else ""
 
 if mode in ("list", "revoke", "create"):
     cs = certs()
@@ -175,3 +177,18 @@ if mode == "create":
         ext = ".mobileprovision" if ptype.startswith("IOS") else ".provisionprofile"
         with open(os.path.join(outd, ptype + ext), "wb") as f:
             f.write(base64.b64decode(a["profileContent"]))
+
+if "builds" in modes:
+    target = os.environ.get("BUILD", "")
+    app = os.environ.get("ASC_APP_ID", "6836153137")
+    s, b = call("GET", f"/v1/builds?filter[app]={app}&filter[version]={target}&include=preReleaseVersion&limit=10")
+    inc = {(x["type"], x["id"]): x for x in b.get("included", [])}
+    for x in b.get("data", []):
+        pv = inc.get(("preReleaseVersions", (x["relationships"]["preReleaseVersion"]["data"] or {}).get("id")), {})
+        a = x["attributes"]
+        print("build", target, pv.get("attributes", {}).get("platform"), pv.get("attributes", {}).get("version"),
+              a.get("processingState"), "expired" if a.get("expired") else "", (a.get("uploadedDate") or "")[:19],
+              "minOs", a.get("minOsVersion"), "issues:", a.get("buildAudienceType"))
+        s3, d = call("GET", f"/v1/builds/{x['id']}/diagnosticSignatures?limit=5")
+        if s3 == 200 and d.get("data"):
+            print("  diagnostics", len(d["data"]))
