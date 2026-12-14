@@ -26,8 +26,8 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-          MODE: "revoke,builds"
-          REVOKE_IDS: "UFXH8B29D7"
+          MODE: "list"
+          REVOKE_IDS: ""
           BUNDLE_ID: "net.nymbus.trillium"
           OUT_DIR: signing-out
           BUILD: "15"
