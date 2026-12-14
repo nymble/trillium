@@ -38,6 +38,44 @@ class PickSimulatorTests(unittest.TestCase):
         d = devices(**{"iOS-27-2": [("iPhone Duo", "duo", True), ("iPhone 17", "phone", True)]})
         self.assertEqual(ps.pick(d, "iphone")["udid"], "phone")
 
+    def test_iphone_duo_only_on_newest_falls_back_to_older_runtime(self):
+        d = devices(
+            **{
+                "iOS-27-2": [("iPhone Duo", "duo", True)],
+                "iOS-26-5": [("iPhone Duo", "duo-old", True), ("iPhone 16 Pro", "pro", True)],
+            }
+        )
+        self.assertEqual(ps.pick(d, "iphone")["udid"], "pro")
+
+    def test_duo_only_everywhere_returns_none(self):
+        d = devices(**{"iOS-27-2": [("iPhone Duo", "duo", True)], "iOS-26-5": [("iPhone Duo", "d2", True)]})
+        self.assertIsNone(ps.pick(d, "iphone"))
+
+    def test_nonstandard_names_are_never_picked(self):
+        for name in ("iPhone Duo", "iPhone Fold", "iPhone (foldable)", "iPhone Experimental"):
+            self.assertFalse(ps.is_standard(name, "iphone"), name)
+        for name in ("iPhone 17", "iPhone 16e", "iPhone 17 Pro", "iPhone 17 Pro Max", "iPhone Air",
+                     "iPhone SE (3rd generation)", "iPhone 16 Plus"):
+            self.assertTrue(ps.is_standard(name, "iphone"), name)
+        for name in ("iPad Duo", "iPad Fold", "iPad Test Rig"):
+            self.assertFalse(ps.is_standard(name, "ipad"), name)
+        for name in ("iPad Pro 13-inch (M5)", "iPad Air 11-inch (M3)", "iPad mini (A17 Pro)", "iPad (A16)"):
+            self.assertTrue(ps.is_standard(name, "ipad"), name)
+
+    def test_ipad_skips_nonstandard_and_falls_back(self):
+        d = devices(
+            **{
+                "iOS-27-2": [("iPad Duo", "duo", True)],
+                "iOS-26-5": [("iPad Air 11-inch (M3)", "air", True)],
+            }
+        )
+        self.assertEqual(ps.pick(d, "ipad")["udid"], "air")
+
+    def test_iphone_prefers_plain_numbered_phone(self):
+        d = devices(**{"iOS-27-2": [("iPhone Air", "air", True), ("iPhone 17 Pro", "pro", True),
+                                    ("iPhone 17", "plain", True)]})
+        self.assertEqual(ps.pick(d, "iphone")["udid"], "plain")
+
     def test_ipad_prefers_pro_on_newest_runtime(self):
         d = devices(
             **{
