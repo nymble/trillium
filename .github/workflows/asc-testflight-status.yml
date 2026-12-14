@@ -1,7 +1,7 @@
 # TestFlight status check (and safe fixes) through the App Store Connect
 # API. Runs only on pushes to this branch. May submit a build for TestFlight
 # beta review (external testers); never submits for App Store review.
-# Read-only status check, 2026-12-07 (America/Los_Angeles), after the build 13 run.
+# Build 14 (0.8.0 r14): external group Trillium, beta review. 2026-12-13.
 name: TestFlight status (ASC API)
 
 on:
@@ -27,7 +27,9 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
           ASC_APP_ID: "6836153137"
-          FIX: "0"
+          FIX: "1"
           EXTERNAL_GROUP: "Trillium"
-          BUILD: "12"
+          BUILD: "14"
+          SUBMIT_BETA_REVIEW: "1"
+          WAIT_PLATFORMS: "IOS,MAC_OS"
         run: python3 tools/asc_testflight_status.py
