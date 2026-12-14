@@ -178,6 +178,14 @@ if mode == "create":
         with open(os.path.join(outd, ptype + ext), "wb") as f:
             f.write(base64.b64decode(a["profileContent"]))
 
+if "builds" in modes and os.environ.get("ALL_BUILDS") == "1":
+    s, b = call("GET", "/v1/builds?filter[app]=" + os.environ.get("ASC_APP_ID", "6836153137") + "&sort=-uploadedDate&limit=12&include=preReleaseVersion")
+    inc1 = {(q["type"], q["id"]): q for q in b.get("included", [])}
+    for q in b.get("data", []):
+        pvv = inc1.get(("preReleaseVersions", (q["relationships"]["preReleaseVersion"]["data"] or {}).get("id")), {})
+        print("recent", q["attributes"].get("version"), pvv.get("attributes", {}).get("platform"), pvv.get("attributes", {}).get("version"),
+              q["attributes"].get("processingState"), (q["attributes"].get("uploadedDate") or "")[:19])
+
 if "builds" in modes:
     target = os.environ.get("BUILD", "")
     app = os.environ.get("ASC_APP_ID", "6836153137")
@@ -189,6 +197,26 @@ if "builds" in modes:
         print("build", target, pv.get("attributes", {}).get("platform"), pv.get("attributes", {}).get("version"),
               a.get("processingState"), "expired" if a.get("expired") else "", (a.get("uploadedDate") or "")[:19],
               "minOs", a.get("minOsVersion"), "issues:", a.get("buildAudienceType"))
+        sv, tv = call("GET", f"/v1/buildBundles?filter[build]={x['id']}&limit=5")
+        for bb in (tv.get("data", []) if sv == 200 else []):
+            ba = bb["attributes"]
+            print("  bundle", ba.get("bundleType"), "sdk", ba.get("sdkBuild"), "platformBuild", ba.get("platformBuild"))
+        sv, tv = call("GET", f"/v1/buildBundles?filter[build]={x['id']}&include=buildBundleFileSizes&limit=5")
+        ids = [bb["id"] for bb in (tv.get("data", []) if sv == 200 else [])] or [x["id"]]
+        for bid_ in ids:
+            bw, w = call("GET", f"/v1/buildBundles/{bid_}/betaAppReviewSubmission")
+            bw2, w2 = call("GET", f"/v1/buildBundles/{bid_}/buildDeliveryFiles?limit=20")
+            if bw2 == 200:
+                for f_ in w2.get("data", []):
+                    print("  delivery", f_["attributes"].get("assetType"), f_["attributes"].get("assetState"))
+        s4, bl = call("GET", f"/v1/buildUploads?filter[build]={x['id']}&limit=5")
+        if s4 == 200:
+            for u in bl.get("data", []):
+                ua = u["attributes"]
+                print("  upload state", (ua.get("state") or {}).get("state"), "errors", [e.get("code") or e.get("description") for e in (ua.get("state") or {}).get("errors") or []],
+                      "warnings", [e.get("code") or e.get("description") for e in (ua.get("state") or {}).get("warnings") or []])
+        else:
+            print("  buildUpload lookup", s4)
         groups = [inc.get(("betaGroups", g["id"]), {}).get("attributes", {}).get("name")
                   for g in (x["relationships"].get("betaGroups", {}).get("data") or [])]
         bd = inc.get(("buildBetaDetails", (x["relationships"].get("buildBetaDetail", {}).get("data") or {}).get("id")), {})

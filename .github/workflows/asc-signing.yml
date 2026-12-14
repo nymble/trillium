@@ -26,12 +26,13 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-          MODE: "list"
+          MODE: "list,builds"
           REVOKE_IDS: ""
           BUNDLE_ID: "net.nymbus.trillium"
           OUT_DIR: signing-out
           BUILD: "15"
           ASC_APP_ID: "6836153137"
+          ALL_BUILDS: "1"
           CSR_DIST: ${{ secrets.CSR_DIST }}
           CSR_INST: ${{ secrets.CSR_INST }}
         run: python3 tools/asc_signing.py
