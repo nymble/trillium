@@ -14,10 +14,10 @@
 # `xcrun altool --upload-app --apiKey --apiIssuer` step. Nothing is
 # submitted for App Store review.
 #
-# App Store Connect requires the iOS 26 SDK (Xcode 26 or later). The
+# App Store Connect requires the iOS 27 SDK (Xcode 27 or later). The
 # GitHub workflow selects that toolchain and fails if it is older.
 #
-# Prerequisites (macOS with Xcode 26+), unless DRY_RUN=1:
+# Prerequisites (macOS with Xcode 27+), unless DRY_RUN=1:
 #   make apple-firmware apple-project
 #   TEAM_ID set to the Apple Developer Team ID
 #
@@ -242,7 +242,7 @@ archive_one() {
     ${AUTH[@]+"${AUTH[@]}"}
 }
 
-# Fail fast if the IPA was not built with the iOS 26 SDK or later.
+# Fail fast if the IPA was not built with the iOS 27 SDK or later.
 verify_ios_ipa() {
   local ipa="$1"
   local tmp app sdk
@@ -258,12 +258,12 @@ verify_ios_ipa() {
   echo "iOS IPA $(basename "$ipa"): DTSDKName=${sdk:-unknown}"
   codesign -dv --verbose=2 "$app" 2>&1 | sed 's/^/  /' || true
   case "$sdk" in
-    iphoneos26*|iphoneos2[7-9]*|iphoneos[3-9]*)
+    iphoneos2[7-9]*|iphoneos[3-9]*)
       rm -rf "$tmp"
       return 0
       ;;
     *)
-      echo "iOS IPA was built with SDK '${sdk:-unknown}'; App Store Connect requires the iOS 26 SDK or later (Xcode 26+)." >&2
+      echo "iOS IPA was built with SDK '${sdk:-unknown}'; App Store Connect requires the iOS 27 SDK or later (Xcode 27+)." >&2
       rm -rf "$tmp"
       return 1
       ;;

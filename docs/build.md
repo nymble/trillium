@@ -59,7 +59,7 @@ Sign and install on your own devices from Xcode, or with `make apple-ios-ipa`, u
 | `aarch64-unknown-linux-musl` | Pi 3/4/5, Zero 2 W running a 64-bit OS | `make pi-arm64` | cross-built in CI; not run on hardware |
 | `x86_64-unknown-linux-musl` | Linux PCs (for example with a USB-I²C adapter exposing `/dev/i2c-N`) | `make x86-musl` | built in the release workflow |
 | `thumbv7em-none-eabihf` | nRF52840 (XIAO) | `make check-thumb` | `no_std` libraries |
-| macOS 13+ (arm64 + x86_64) | Mac | `make apple-mac` | built in CI on macOS 15 / Xcode 16.4, unsigned. Not tested with hardware |
+| macOS 13+ (arm64 + x86_64) | Mac | `make apple-mac` | built in CI on the xcode-27 runner (Xcode 27.2), unsigned. Not tested with hardware |
 | iOS / iPadOS 16+ | iPhone, iPad, Simulator | `make apple-ios-sim`, `make apple-ios-device`, `make apple-ipad-sim`, `make apple-ios-ipa` | Simulator build, iPad launch/screenshots, and device compile check in CI, unsigned. A development IPA needs a local team; no physical iPad install has been tested |
 | `thumbv7em-none-eabihf` | XIAO nRF52840 Sense firmware | `make fw-uf2`, `make fw-uf2-pcm` | default USB-MIDI and `pcm-synth` builds: linked ELFs + application-only UF2s in CI (artifact, not a release). Not run on hardware. See [firmware-xiao-sense.md](firmware-xiao-sense.md) |
 

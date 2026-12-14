@@ -38,6 +38,11 @@ def ipad_rank(name: str) -> int:
     return 4
 
 
+def iphone_rank(name: str) -> int:
+    """Prefer a standard phone; the foldable "iPhone Duo" simulator in the Xcode 27 images hangs XCTest."""
+    return 1 if "duo" in name.lower() else 0
+
+
 def available_on_runtime(devices: dict[str, list[dict[str, Any]]], runtime: str, prefix: str) -> list[dict[str, Any]]:
     return [
         d
@@ -59,6 +64,8 @@ def pick(devices: dict[str, list[dict[str, Any]]], kind: str) -> dict[str, Any] 
             continue
         if kind == "ipad":
             found = sorted(found, key=lambda d: (ipad_rank(str(d.get("name", ""))), str(d.get("name", ""))))
+        else:
+            found = sorted(found, key=lambda d: iphone_rank(str(d.get("name", ""))))
         return found[0]
     return None
 

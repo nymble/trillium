@@ -66,7 +66,7 @@ Ports:
 | What | Version / command |
 |---|---|
 | Rust | stable (CI installs latest stable); targets host + `thumbv7em-none-eabihf` (`rustup target add thumbv7em-none-eabihf`) |
-| Xcode | CI: Xcode 16.4 (16F6), Swift 6.1.2, `macos-15` runner |
+| Xcode | CI: Xcode 27.2 (iOS 27 SDK), `xcode-27` runner |
 | XcodeGen | pinned **2.45.4**, zip SHA-256 `090ec29491aad50aec10631bf6e62253fed733c50f3aab0f5ffc86bc170bdbef` (`.github/workflows/ci.yml`) |
 
 ```sh

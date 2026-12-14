@@ -81,6 +81,8 @@ targets:
         IPHONEOS_DEPLOYMENT_TARGET: "16.0"
         TARGETED_DEVICE_FAMILY: "1,2"
         TEST_TARGET_NAME: TrilliumIOS
+        # Xcode 27 rejects two targets that both emit the module 'Trillium'.
+        PRODUCT_MODULE_NAME: TrilliumIOSUITests
 schemes:
   TrilliumMac:
     build:
