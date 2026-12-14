@@ -3,7 +3,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
 # Archive Trillium for App Store Connect / TestFlight and optionally upload.
 #
-# Cloud-managed signing: `xcodebuild` archive and `-exportArchive` use
+# Signing has two modes.
+#
+# SIGNING_STYLE=manual (what the TestFlight workflow uses): the Apple
+# Distribution and Mac Installer Distribution identities are already in a
+# keychain and the App Store profiles are installed; IOS_PROFILE_NAME and
+# MAC_PROFILE_NAME name them. Archive and export use manual signing with
+# no -allowProvisioningUpdates, so Apple is never asked for a new
+# certificate. The API key is used only by altool for the upload.
+#
+# Default (automatic): cloud-managed signing: `xcodebuild` archive and `-exportArchive` use
 # automatic signing, `-allowProvisioningUpdates`, and (when present) an
 # App Store Connect API key (`-authenticationKeyPath`,
 # `-authenticationKeyID`, `-authenticationKeyIssuerID`). The export is
@@ -61,6 +70,19 @@ case "$PLATFORM" in
 esac
 
 DRY_RUN="${DRY_RUN:-0}"
+SIGNING_STYLE="${SIGNING_STYLE:-automatic}"
+case "$SIGNING_STYLE" in
+  automatic|manual) ;;
+  *)
+    echo "SIGNING_STYLE must be automatic or manual" >&2
+    exit 2
+    ;;
+esac
+APP_BUNDLE_ID="${TRILL_BUNDLE_ID:-net.nymbus.trillium}"
+if [ "$SIGNING_STYLE" = manual ]; then
+  case "$PLATFORM" in ios|both) [ -n "${IOS_PROFILE_NAME:-}" ] || { echo "SIGNING_STYLE=manual needs IOS_PROFILE_NAME" >&2; exit 2; } ;; esac
+  case "$PLATFORM" in macos|both) [ -n "${MAC_PROFILE_NAME:-}" ] || { echo "SIGNING_STYLE=manual needs MAC_PROFILE_NAME" >&2; exit 2; } ;; esac
+fi
 UPLOAD="${UPLOAD:-0}"
 
 if [ -z "${TEAM_ID:-}" ]; then
@@ -130,6 +152,37 @@ fi
 
 write_export_options() {
   local path="$1"
+  local kind="$2"
+  if [ "$SIGNING_STYLE" = manual ]; then
+    local profile installer=""
+    if [ "$kind" = ios ]; then
+      profile="${IOS_PROFILE_NAME:-}"
+    else
+      profile="${MAC_PROFILE_NAME:-}"
+      installer="  <key>installerSigningCertificate</key><string>Mac Installer Distribution</string>"
+    fi
+    cat > "$path" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>method</key><string>app-store-connect</string>
+  <key>teamID</key><string>$TEAM_ID</string>
+  <key>signingStyle</key><string>manual</string>
+  <key>signingCertificate</key><string>Apple Distribution</string>
+$installer
+  <key>provisioningProfiles</key>
+  <dict>
+    <key>$APP_BUNDLE_ID</key><string>$profile</string>
+  </dict>
+  <key>destination</key><string>export</string>
+  <key>manageAppVersionAndBuildNumber</key><false/>
+  <key>uploadSymbols</key><true/>
+</dict>
+</plist>
+PLIST
+    return 0
+  fi
   cat > "$path" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -152,6 +205,16 @@ PLIST
 # Distribution and a Mac Installer Distribution pkg.
 {
   printf 'DEVELOPMENT_TEAM = %s\n' "$TEAM_ID"
+  if [ "$SIGNING_STYLE" = manual ]; then
+  # Manual: the stored Apple Distribution identity and the installed App
+  # Store profiles. Only the app targets read this file (not the TrillKit
+  # package), so the profile specifiers do not leak into it.
+  printf 'CODE_SIGN_STYLE = Manual\n'
+  printf 'CODE_SIGN_IDENTITY = Apple Distribution\n'
+  printf 'CODE_SIGN_IDENTITY[sdk=macosx*] = Apple Distribution\n'
+  printf 'PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*] = %s\n' "${IOS_PROFILE_NAME:-}"
+  printf 'PROVISIONING_PROFILE_SPECIFIER[sdk=macosx*] = %s\n' "${MAC_PROFILE_NAME:-}"
+  else
   printf 'CODE_SIGN_STYLE = Automatic\n'
   # Base.xcconfig sets CODE_SIGN_IDENTITY[sdk=macosx*] = - for local/CI
   # ad-hoc runs. An empty override still leaves the Mac archive unsigned,
@@ -160,6 +223,7 @@ PLIST
   # time, then export re-signs with Apple Distribution.
   printf 'CODE_SIGN_IDENTITY[sdk=macosx*] = Apple Development\n'
   printf 'CODE_SIGN_IDENTITY = Apple Development\n'
+  fi
   if [ -n "${CURRENT_PROJECT_VERSION:-}" ]; then
     printf 'CURRENT_PROJECT_VERSION = %s\n' "$CURRENT_PROJECT_VERSION"
   fi
@@ -170,9 +234,9 @@ PLIST
 
 IOS_OPTS="$OUT/ExportOptions-ios.plist"
 MAC_OPTS="$OUT/ExportOptions-macos.plist"
-write_export_options "$IOS_OPTS"
-write_export_options "$MAC_OPTS"
-echo "Wrote export options for $PLATFORM (version $VERSION build $BUILD, destination export) in $OUT"
+write_export_options "$IOS_OPTS" ios
+write_export_options "$MAC_OPTS" macos
+echo "Wrote export options for $PLATFORM (version $VERSION build $BUILD, $SIGNING_STYLE signing, destination export) in $OUT"
 if [ "$UPLOAD" = 1 ]; then
   echo "UPLOAD=1: after export, would upload with xcrun altool --upload-app --apiKey --apiIssuer (iOS IPA and/or macOS pkg). Not a review submission."
 fi
@@ -226,6 +290,18 @@ archive_one() {
   local opts="$5"
   rm -rf "$archive" "$export_path"
   mkdir -p "$export_path"
+  if [ "$SIGNING_STYLE" = manual ]; then
+    echo "Archiving $scheme ($destination) with manual signing (Apple Distribution, stored profile) -> $archive"
+    xcodebuild -project "$PROJECT" -scheme "$scheme" -configuration Release \
+      -destination "$destination" -archivePath "$archive" \
+      CURRENT_PROJECT_VERSION="$BUILD" \
+      archive
+    verify_archive "$archive" "$scheme"
+    echo "Exporting $scheme (manual signing, destination export, method app-store-connect)"
+    xcodebuild -exportArchive -archivePath "$archive" -exportPath "$export_path" \
+      -exportOptionsPlist "$opts"
+    return 0
+  fi
   echo "Archiving $scheme ($destination) with automatic, cloud-managed signing -> $archive"
   xcodebuild -project "$PROJECT" -scheme "$scheme" -configuration Release \
     -destination "$destination" -archivePath "$archive" \
