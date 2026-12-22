@@ -108,9 +108,13 @@ struct ContentView: View {
 /// slightly turned inner echo.
 struct LightTrails: View {
     var progress: CGFloat
+    /// #FF8A2A and #FFC247 from brand/visuals (the Light trails gradient); not brand tokens.
+    static let midOrange = Color(red: 1.0, green: 0x8A / 255, blue: 0x2A / 255)
+    static let endAmber = Color(red: 1.0, green: 0xC2 / 255, blue: 0x47 / 255)
 
     var body: some View {
-        let gradient = LinearGradient(colors: [Color.Trillium.signal, Color.Trillium.amber],
+        // Same three stops as the kit SVG and trillium.music (#FF5A1F, #FF8A2A, #FFC247).
+        let gradient = LinearGradient(colors: [Color.Trillium.signal, LightTrails.midOrange, LightTrails.endAmber],
                                       startPoint: .topLeading, endPoint: .bottomTrailing)
         ZStack {
             RoseCurve(scale: 1).trim(from: 0, to: progress)
