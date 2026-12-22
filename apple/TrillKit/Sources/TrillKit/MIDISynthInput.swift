@@ -156,26 +156,6 @@ public final class AppMIDISynthDestination: @unchecked Sendable {
                 }
             }
         }
-        guard status == noErr else { throw MIDIClient.Failure(call: "MIDIClientCreateWithBlock", status: status) }
-
-        let countLock = lock
-        var localRef: AppMIDISynthDestination?
-        status = MIDIDestinationCreateWithProtocol(client, name as CFString, ._1_0, &destination) { [weak self] list, _ in
-            _ = localRef
-            MIDIClient.forEachPacket(list) { _, words in
-                for word in words {
-                    if let bytes = SynthMIDIDecoder.decodeUMPWord(word) {
-                        if let me = self {
-                            countLock.lock()
-                            me.receivedCount &+= 1
-                            countLock.unlock()
-                        }
-                        onMessage(bytes)
-                    }
-                }
-            }
-        }
-        localRef = nil
         guard status == noErr else {
             MIDIClientDispose(client)
             throw MIDIClient.Failure(call: "MIDIDestinationCreateWithProtocol", status: status)
