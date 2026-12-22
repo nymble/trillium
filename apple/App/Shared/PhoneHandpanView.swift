@@ -19,47 +19,77 @@ struct PhoneHandpanView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var engine = HandpanEngine()
+    @State private var showScales = false
+    @State private var showOptions = false
 
     var body: some View {
-        ZStack {
-            Color.Trillium.black.ignoresSafeArea()
-            VStack(spacing: 12) {
-                topBar
-                Spacer(minLength: 0)
-                GeometryReader { geo in
-                    let side = min(geo.size.width, geo.size.height)
-                    ZStack {
-                        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: reduceMotion && engine.strikes.isEmpty)) { tl in
-                            HandpanDisc(handpan: engine.handpan, strikes: engine.strikes, date: tl.date,
-                                        labels: true, reduceMotion: reduceMotion)
-                        }
-                        HandpanTouchSurface(handpan: engine.handpan,
-                                            press: { pad, v in engine.press(pad, velocity: v) },
-                                            release: { pad in engine.release(pad) })
-                            .accessibilityElement()
-                            .accessibilityLabel("Handpan, \(engine.settings.title)")
-                            .accessibilityHint("Touch the ding or a tone field to play")
+        GeometryReader { geo in
+            // The disc takes the short side of the whole screen, so it has the
+            // same diameter in portrait and landscape. Controls float over the corners.
+            let side = max(0, min(geo.size.width, geo.size.height) - 4)
+            ZStack {
+                Color.Trillium.black
+                ZStack {
+                    TimelineView(.animation(minimumInterval: 1.0 / 60, paused: reduceMotion && engine.strikes.isEmpty)) { tl in
+                        HandpanDisc(handpan: engine.handpan, strikes: engine.strikes, date: tl.date,
+                                    labels: true, reduceMotion: reduceMotion)
                     }
-                    .frame(width: side, height: side)
-                    .position(x: geo.size.width / 2, y: geo.size.height / 2)
+                    HandpanTouchSurface(handpan: engine.handpan,
+                                        press: { pad, v in engine.press(pad, velocity: v) },
+                                        release: { pad in engine.release(pad) },
+                                        drag: { pad, dy in engine.drag(pad, dy: dy) })
+                        .accessibilityElement()
+                        .accessibilityLabel("Handpan, \(engine.settings.title)")
+                        .accessibilityHint("Touch the ding or a tone field to play")
+                }
+                .frame(width: side, height: side)
+                .position(x: geo.size.width / 2, y: geo.size.height / 2)
+
+                VStack(spacing: 8) {
+                    topBar
+                    Spacer(minLength: 0)
+                    errorBanner
                 }
                 .padding(.horizontal, 12)
-                Spacer(minLength: 0)
-                footer
+                .padding(.vertical, 8)
+                .padding(geo.safeAreaInsets)
+
+                if showScales || showOptions {
+                    Color.black.opacity(0.35)
+                        .contentShape(Rectangle())
+                        .onTapGesture { showScales = false; showOptions = false }
+                        .accessibilityLabel("Close")
+                        .accessibilityAddTraits(.isButton)
+                }
+                if showScales {
+                    scalePanel
+                        .frame(maxWidth: 520)
+                        .padding(12)
+                        .padding(geo.safeAreaInsets)
+                }
+                if showOptions {
+                    optionsPanel
+                        .frame(maxWidth: 360)
+                        .padding(12)
+                        .padding(geo.safeAreaInsets)
+                }
             }
-            .padding(.vertical, 12)
         }
+        .ignoresSafeArea()
         .foregroundStyle(Color.Trillium.warmWhite)
         .onAppear {
             engine.start(app: model)
             #if os(iOS)
             UIApplication.shared.isIdleTimerDisabled = true
+            // Lock to the orientation the instrument opened in.
+            OrientationLock.lock(.current)
             #endif
         }
         .onDisappear {
             engine.stop()
             #if os(iOS)
             UIApplication.shared.isIdleTimerDisabled = false
+            OrientationLock.unlock()
             #endif
         }
         .onChange(of: scenePhase) { phase in
@@ -73,7 +103,7 @@ struct PhoneHandpanView: View {
                 Image(systemName: "xmark")
                     .font(.headline)
                     .frame(width: 40, height: 40)
-                    .background(Circle().fill(Color.Trillium.graphite))
+                    .background(Circle().fill(Color.Trillium.graphite.opacity(0.9)))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Close Handpan")
@@ -82,81 +112,130 @@ struct PhoneHandpanView: View {
 
             Spacer(minLength: 0)
 
-            Menu {
-                ForEach(HandpanScale.all) { s in
-                    Button {
-                        engine.selectScale(s.id)
-                    } label: {
-                        if s.id == engine.settings.scaleID {
-                            Label(s.title(dingMIDI: s.ding.midi), systemImage: "checkmark")
-                        } else {
-                            Text(s.title(dingMIDI: s.ding.midi))
-                        }
-                    }
-                }
-                Picker("Key", selection: $engine.settings.dingMIDI) {
-                    ForEach(Array(HandpanScale.dingRange), id: \.self) { m in
-                        Text("Ding " + SpelledNote.ding(midi: m).name).tag(m)
-                    }
-                }
+            Button {
+                showOptions = false
+                showScales.toggle()
             } label: {
                 HStack(spacing: 6) {
                     Text(engine.settings.title).font(.headline)
                     Image(systemName: "chevron.down").font(.caption.weight(.bold))
                 }
                 .padding(.horizontal, 16).padding(.vertical, 9)
-                .background(Capsule().fill(Color.Trillium.graphite))
+                .background(Capsule().fill(Color.Trillium.graphite.opacity(0.9)))
             }
+            .buttonStyle(.plain)
             .fixedSize()
             .accessibilityLabel("Scale and key, \(engine.settings.title)")
+            .accessibilityIdentifier("handpan-scale")
 
             Spacer(minLength: 0)
 
-            Menu {
-                Picker("Play on", selection: $engine.settings.output) {
-                    ForEach(HandpanOutput.allCases, id: \.self) { o in
-                        Text(o.title(device: ThisDevice.name)).tag(o)
-                    }
-                }
-                #if os(iOS)
-                Toggle("Tilt shapes the tone", isOn: $engine.settings.tilt)
-                Toggle("Tap the phone for the ding", isOn: $engine.settings.bodyTaps)
-                Toggle("Haptics", isOn: $engine.settings.haptics)
-                #endif
-                Picker("MIDI channel", selection: $engine.settings.channel) {
-                    ForEach(0..<16, id: \.self) { Text("Channel \($0 + 1)").tag($0) }
-                }
+            Button {
+                showScales = false
+                showOptions.toggle()
             } label: {
                 Image(systemName: "slider.horizontal.3")
                     .font(.headline)
                     .frame(width: 40, height: 40)
-                    .background(Circle().fill(Color.Trillium.graphite))
+                    .background(Circle().fill(Color.Trillium.graphite.opacity(0.9)))
             }
-            .fixedSize()
+            .buttonStyle(.plain)
             .accessibilityLabel("Instrument configuration")
+            .accessibilityIdentifier("handpan-options")
         }
-        .padding(.horizontal, 16)
     }
 
-    private var footer: some View {
-        VStack(spacing: 4) {
-            if let e = engine.audioError ?? engine.midiError {
-                Label(e, systemImage: "exclamationmark.triangle")
-                    .font(.caption).foregroundStyle(Color.Trillium.amber)
-                    .multilineTextAlignment(.center)
+    /// Scale and ding chips: one tap applies at once, with no menu animation.
+    private var scalePanel: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text("Scale and key").font(.headline)
+                    Spacer()
+                    Button("Done") { showScales = false }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(Color.Trillium.amber)
+                }
+                Text("Scale").font(.caption.weight(.semibold)).foregroundStyle(Color.Trillium.ashLight)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 8)], spacing: 8) {
+                    ForEach(HandpanScale.all) { s in
+                        chip(s.name, selected: s.id == engine.settings.scaleID) { engine.selectScale(s.id) }
+                    }
+                }
+                Text("Ding").font(.caption.weight(.semibold)).foregroundStyle(Color.Trillium.ashLight)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 52), spacing: 8)], spacing: 8) {
+                    ForEach(Array(HandpanScale.dingRange), id: \.self) { m in
+                        chip(SpelledNote.ding(midi: m).name, selected: m == engine.settings.dingMIDI) {
+                            engine.settings.dingMIDI = m
+                        }
+                    }
+                }
             }
-            Text("Plays on " + engine.settings.output.title(device: ThisDevice.name))
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(Color.Trillium.ashLight)
-            #if os(iOS)
-            Text(engine.settings.tilt ? "Tilt away for a brighter tone, roll for a longer ring." : "Touch the ding or any tone field.")
-                .font(.caption2).foregroundStyle(Color.Trillium.ash)
-            #else
-            Text("Click the ding or any tone field.")
-                .font(.caption2).foregroundStyle(Color.Trillium.ash)
-            #endif
+            .padding(16)
+            .background(RoundedRectangle(cornerRadius: 20).fill(Color.Trillium.graphite))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.Trillium.ash.opacity(0.3)))
         }
-        .padding(.horizontal, 24)
+    }
+
+    private var optionsPanel: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text("Instrument configuration").font(.headline)
+                    Spacer()
+                    Button("Done") { showOptions = false }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(Color.Trillium.amber)
+                }
+                Text("Play on").font(.caption.weight(.semibold)).foregroundStyle(Color.Trillium.ashLight)
+                VStack(spacing: 6) {
+                    ForEach(HandpanOutput.allCases, id: \.self) { o in
+                        chip(o.title(device: ThisDevice.name), selected: o == engine.settings.output) {
+                            engine.settings.output = o
+                        }
+                    }
+                }
+                Toggle("Flip layout", isOn: $engine.settings.flipped)
+                #if os(iOS)
+                Toggle("Tilt shapes the tone", isOn: $engine.settings.tilt)
+                Toggle("Hold and stretch", isOn: $engine.settings.holdStretch)
+                Toggle("Tap the phone for the ding", isOn: $engine.settings.bodyTaps)
+                Toggle("Haptics", isOn: $engine.settings.haptics)
+                #else
+                Toggle("Hold and stretch", isOn: $engine.settings.holdStretch)
+                #endif
+                Stepper("MIDI channel \(engine.settings.channel + 1)", value: $engine.settings.channel, in: 0...15)
+            }
+            .tint(Color.Trillium.signal)
+            .padding(16)
+            .background(RoundedRectangle(cornerRadius: 20).fill(Color.Trillium.graphite))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.Trillium.ash.opacity(0.3)))
+        }
+    }
+
+    private func chip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.weight(selected ? .semibold : .regular))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity, minHeight: 36)
+                .background(RoundedRectangle(cornerRadius: 10)
+                    .fill(selected ? Color.Trillium.signal.opacity(0.85) : Color.Trillium.black.opacity(0.6)))
+                .foregroundStyle(selected ? Color.Trillium.black : Color.Trillium.warmWhite)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    /// Only shown when the built-in voice or MIDI out fails.
+    @ViewBuilder private var errorBanner: some View {
+        if let e = engine.audioError ?? engine.midiError {
+            Label(e, systemImage: "exclamationmark.triangle")
+                .font(.caption).foregroundStyle(Color.Trillium.amber)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 24)
+        }
     }
 }
 
@@ -261,6 +340,8 @@ struct HandpanTouchSurface: UIViewRepresentable {
     var handpan: PhoneHandpan
     var press: (HandpanPad, UInt8) -> Void
     var release: (HandpanPad) -> Void
+    /// Vertical finger movement since the touch began, points, positive down.
+    var drag: (HandpanPad, Double) -> Void = { _, _ in }
 
     func makeUIView(context: Context) -> TouchView {
         let v = TouchView()
@@ -275,6 +356,7 @@ struct HandpanTouchSurface: UIViewRepresentable {
     final class TouchView: UIView {
         var surface: HandpanTouchSurface?
         private var touchPads: [ObjectIdentifier: HandpanPad] = [:]
+        private var touchStartY: [ObjectIdentifier: Double] = [:]
 
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
             guard let s = surface else { return }
@@ -284,7 +366,17 @@ struct HandpanTouchSurface: UIViewRepresentable {
                 let ox = (Double(bounds.width) - side) / 2, oy = (Double(bounds.height) - side) / 2
                 guard let pad = s.handpan.pad(atPoint: Double(p.x) - ox, Double(p.y) - oy, size: side) else { continue }
                 touchPads[ObjectIdentifier(t)] = pad
+                touchStartY[ObjectIdentifier(t)] = Double(p.y)
                 s.press(pad, PhoneHandpan.velocity(pressure: pressure(t)))
+            }
+        }
+
+        override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+            guard let s = surface else { return }
+            for t in touches {
+                let id = ObjectIdentifier(t)
+                guard let pad = touchPads[id], let y0 = touchStartY[id] else { continue }
+                s.drag(pad, Double(t.location(in: self).y) - y0)
             }
         }
 
@@ -293,6 +385,7 @@ struct HandpanTouchSurface: UIViewRepresentable {
 
         private func end(_ touches: Set<UITouch>) {
             for t in touches {
+                touchStartY[ObjectIdentifier(t)] = nil
                 if let pad = touchPads.removeValue(forKey: ObjectIdentifier(t)) { surface?.release(pad) }
             }
         }
@@ -311,6 +404,8 @@ struct HandpanTouchSurface: View {
     var handpan: PhoneHandpan
     var press: (HandpanPad, UInt8) -> Void
     var release: (HandpanPad) -> Void
+    /// Vertical pointer movement since the press began, points, positive down.
+    var drag: (HandpanPad, Double) -> Void = { _, _ in }
     @State private var current: HandpanPad?
 
     var body: some View {
@@ -320,7 +415,10 @@ struct HandpanTouchSurface: View {
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0)
                     .onChanged { v in
-                        guard current == nil else { return }
+                        if current != nil {
+                            if let pad = current { drag(pad, Double(v.location.y - v.startLocation.y)) }
+                            return
+                        }
                         let ox = (Double(geo.size.width) - side) / 2, oy = (Double(geo.size.height) - side) / 2
                         guard let pad = handpan.pad(atPoint: Double(v.location.x) - ox, Double(v.location.y) - oy, size: side)
                         else { return }

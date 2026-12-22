@@ -110,6 +110,15 @@ final class HandpanEngine: ObservableObject {
     private var held: [HandpanPad: Int] = [:]
     private var lastExpression: (UInt8, UInt8)?
     private var impacts = ImpactDetector()
+    /// Hold and stretch, per held pad.
+    private struct Stretch {
+        var since: Double
+        /// Finger offset (points, down positive) when the stretch began.
+        var origin: Double?
+        var semitones = 0.0
+    }
+    private var stretches: [HandpanPad: Stretch] = [:]
+    private var stretchNotes: [HandpanPad: UInt8] = [:]
     #if canImport(AVFAudio)
     private let audio = HandpanAudio()
     #endif
@@ -156,6 +165,8 @@ final class HandpanEngine: ObservableObject {
             app?.setInstrumentMIDI(false)
         }
         held = [:]
+        stretches = [:]
+        stretchNotes = [:]
         strikes = []
     }
 
@@ -166,13 +177,48 @@ final class HandpanEngine: ObservableObject {
 
     func press(_ pad: HandpanPad, velocity: UInt8) {
         held[pad, default: 0] += 1
+        if stretches[pad] == nil {
+            stretches[pad] = Stretch(since: ProcessInfo.processInfo.systemUptime)
+            stretchNotes[pad] = UInt8(max(0, min(127, handpan.note(pad).midi)))
+        }
         impacts.touched(at: ProcessInfo.processInfo.systemUptime)
         play(pad, velocity: velocity)
+    }
+
+    /// Finger movement while a pad is held: `dy` points from where it touched,
+    /// positive down. With Hold and stretch on, after holding for a moment,
+    /// up and down bend that field's pitch.
+    func drag(_ pad: HandpanPad, dy: Double) {
+        guard settings.holdStretch, held[pad] != nil, var st = stretches[pad] else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        if st.origin == nil {
+            guard now - st.since >= HandpanStretch.holdSeconds else { return }
+            st.origin = dy
+        }
+        let semis = HandpanStretch.semitones(dy: dy - (st.origin ?? dy))
+        if abs(semis - st.semitones) >= 0.02 || (semis == 0 && st.semitones != 0) {
+            st.semitones = semis
+            bend(pad, semitones: semis)
+        }
+        stretches[pad] = st
+    }
+
+    private func bend(_ pad: HandpanPad, semitones: Double) {
+        let note = stretchNotes[pad] ?? UInt8(max(0, min(127, handpan.note(pad).midi)))
+        if settings.output.playsBuiltIn { builtInVoice?.bend(note: note, semitones: semitones) }
+        if settings.output.sendsMIDI { app?.output.send(handpan.pitchBend(semitones: semitones), from: .appGenerated) }
+    }
+
+    private func endStretch(_ pad: HandpanPad) {
+        guard let st = stretches.removeValue(forKey: pad) else { stretchNotes[pad] = nil; return }
+        if st.semitones != 0 { bend(pad, semitones: 0) }
+        stretchNotes[pad] = nil
     }
 
     func release(_ pad: HandpanPad) {
         let n = (held[pad] ?? 1) - 1
         held[pad] = n > 0 ? n : nil
+        if n <= 0 { endStretch(pad) }
         guard n <= 0, settings.output.sendsMIDI else { return }
         app?.output.send(handpan.noteOff(pad), from: .appGenerated)
     }
@@ -216,6 +262,11 @@ final class HandpanEngine: ObservableObject {
             app?.output.endNotes(from: .appGenerated)
         }
         held = [:]
+        if stretches.values.contains(where: { $0.semitones != 0 }) || stretchNotes.isEmpty == false {
+            if settings.output.sendsMIDI || startedMIDI { app?.output.send(handpan.pitchBend(semitones: 0), from: .appGenerated) }
+        }
+        stretches = [:]
+        stretchNotes = [:]
     }
 
     // MARK: Settings and output
@@ -232,6 +283,13 @@ final class HandpanEngine: ObservableObject {
             handpan.update(settings)
         }
         settings.save()
+        if !settings.holdStretch, old.holdStretch {
+            for pad in Array(stretches.keys) where (stretches[pad]?.semitones ?? 0) != 0 {
+                bend(pad, semitones: 0)
+                stretches[pad]?.semitones = 0
+                stretches[pad]?.origin = nil
+            }
+        }
         if settings.output != old.output {
             if old.output.sendsMIDI && !settings.output.sendsMIDI {
                 for m in handpan.allOff() { app?.output.send(m, from: .appGenerated) }
@@ -295,7 +353,9 @@ final class HandpanEngine: ObservableObject {
         if settings.tilt { sendExpression(pitch: m.attitude.pitch, roll: m.attitude.roll) }
         if settings.bodyTaps {
             let a = m.userAcceleration
-            if let v = impacts.sample(x: a.x, y: a.y, z: a.z, at: m.timestamp) {
+            let g = m.gravity
+            if let v = impacts.sample(x: a.x, y: a.y, z: a.z, gravityX: g.x, gravityY: g.y, gravityZ: g.z,
+                                      at: m.timestamp) {
                 // A tap on the phone's body: an accent on the ding.
                 play(.ding, velocity: v)
                 if settings.output.sendsMIDI {
