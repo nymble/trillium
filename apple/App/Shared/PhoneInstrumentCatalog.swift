@@ -11,6 +11,7 @@ import TrillKit
 /// An instrument played on this device (no board needed).
 enum PhoneInstrument: String, CaseIterable, Identifiable {
     case handpan
+    case hex
     #if os(iOS)
     case motion
     #endif
@@ -20,18 +21,22 @@ enum PhoneInstrument: String, CaseIterable, Identifiable {
     var name: String {
         switch self {
         case .handpan: return "Handpan"
+        case .hex: return "Hex 3-4-7"
         #if os(iOS)
         case .motion: return "Motion"
         #endif
         }
     }
 
-    /// Short line under the name: how it is played, or its current scale.
+    /// Short line under the name: how it is played, or its current configuration.
     var subtitle: String {
         switch self {
         case .handpan: return PhoneHandpanSettings.load().title
+        case .hex:
+            let center = HexLayout(transpose: HexSettings.load().transpose).centerNoteName
+            return "Compact 3-4-7 · \(center)"
         #if os(iOS)
-        case .motion: return "Roll, shake and tap"
+        case .motion: return "Tilt, downbeat and touch"
         #endif
         }
     }
@@ -79,6 +84,46 @@ struct HandpanThumbnail: View {
         HandpanDisc(handpan: PhoneHandpan(settings: settings), strikes: [], date: Date(),
                     labels: false, reduceMotion: true)
             .frame(width: 104, height: 104)
+    }
+}
+
+/// The Hex 3-4-7 tile thumbnail: a miniature flat-top hex cluster highlighting
+/// roots in signal orange and fifths in warm amber.
+struct HexThumbnail: View {
+    var body: some View {
+        Canvas { context, size in
+            let cols = 4, rows = 3
+            let r = min(Double(size.width) / 7.2, Double(size.height) / (3.8 * 3.0.squareRoot()))
+            let dy = 3.0.squareRoot() * r
+            let ox = (Double(size.width) - (2 + Double(cols - 1) * 1.5) * r) / 2
+            let oy = (Double(size.height) - (Double(rows) + 0.5) * dy) / 2
+            let fifthColor = Color.Trillium.amber
+
+            for row in 0..<rows {
+                for col in 0..<cols {
+                    let cx = ox + r + Double(col) * 1.5 * r
+                    let cy = oy + dy * (Double(row) + (col % 2 == 1 ? 0.5 : 1.0))
+                    let verts = HexLayout.vertices(center: HexPoint(x: cx, y: cy), radius: r * 0.88)
+                    var path = Path()
+                    if let first = verts.first {
+                        path.move(to: CGPoint(x: first.x, y: first.y))
+                        for pt in verts.dropFirst() { path.addLine(to: CGPoint(x: pt.x, y: pt.y)) }
+                        path.closeSubpath()
+                    }
+                    let isRoot = (col == 0 && row == 1) || (col == 3 && row == 2)
+                    let isFifth = (col == 2 && row == 1)
+                    let fill: Color = isRoot
+                        ? Color.Trillium.signal.opacity(0.65)
+                        : (isFifth ? fifthColor.opacity(0.32) : Color.Trillium.black.opacity(0.5))
+                    let stroke: Color = isRoot
+                        ? Color.Trillium.signal
+                        : (isFifth ? fifthColor.opacity(0.7) : Color.Trillium.warmWhite.opacity(0.16))
+                    context.fill(path, with: .color(fill))
+                    context.stroke(path, with: .color(stroke), lineWidth: 1)
+                }
+            }
+        }
+        .frame(width: 120, height: 104)
     }
 }
 

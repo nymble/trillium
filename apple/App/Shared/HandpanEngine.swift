@@ -28,73 +28,6 @@ struct HandpanStrike: Identifiable, Equatable {
     let time: Date
 }
 
-#if canImport(AVFAudio)
-/// The built-in voice on the default output (a mixable playback session on iOS).
-final class HandpanAudio {
-    private let engine = AVAudioEngine()
-    private var node: AVAudioSourceNode?
-    private(set) var voice: HandpanVoice?
-    private(set) var lastError: String?
-
-    var isRunning: Bool { engine.isRunning }
-
-    func start() -> HandpanVoice? {
-        if engine.isRunning, let v = voice { return v }
-        #if os(iOS)
-        do {
-            let s = AVAudioSession.sharedInstance()
-            try s.setCategory(.playback, mode: .default, options: [.mixWithOthers])
-            try? s.setPreferredIOBufferDuration(0.005)
-            try s.setActive(true)
-        } catch {
-            lastError = error.localizedDescription
-        }
-        #endif
-        let rate = engine.outputNode.outputFormat(forBus: 0).sampleRate
-        guard let fmt = AVAudioFormat(standardFormatWithSampleRate: rate > 0 ? rate : 48_000, channels: 2) else {
-            lastError = "no audio format"
-            return nil
-        }
-        let v = HandpanVoice(sampleRate: fmt.sampleRate)
-        let n = AVAudioSourceNode(format: fmt) { silence, _, frames, list in
-            let abl = UnsafeMutableAudioBufferListPointer(list)
-            guard let first = abl.first?.mData,
-                  Int(abl[0].mDataByteSize) >= Int(frames) * MemoryLayout<Float>.size else {
-                silence.pointee = true
-                return noErr
-            }
-            v.render(first.assumingMemoryBound(to: Float.self), frames: Int(frames))
-            let bytes = Int(frames) * MemoryLayout<Float>.size
-            for i in 1..<abl.count {
-                if let d = abl[i].mData { memcpy(d, first, min(bytes, Int(abl[i].mDataByteSize))) }
-            }
-            silence.pointee = false
-            return noErr
-        }
-        if let old = node { engine.detach(old) }
-        engine.attach(n)
-        engine.connect(n, to: engine.mainMixerNode, format: fmt)
-        node = n
-        voice = v
-        do {
-            engine.prepare()
-            try engine.start()
-            lastError = nil
-            return v
-        } catch {
-            lastError = error.localizedDescription
-            return nil
-        }
-    }
-
-    func stop() {
-        engine.stop()
-        if let n = node { engine.detach(n); node = nil }
-        voice = nil
-    }
-}
-#endif
-
 @MainActor
 final class HandpanEngine: ObservableObject {
     @Published var settings: PhoneHandpanSettings { didSet { settingsChanged(from: oldValue) } }
@@ -119,9 +52,6 @@ final class HandpanEngine: ObservableObject {
     }
     private var stretches: [HandpanPad: Stretch] = [:]
     private var stretchNotes: [HandpanPad: UInt8] = [:]
-    #if canImport(AVFAudio)
-    private let audio = HandpanAudio()
-    #endif
     #if os(iOS)
     private let motion = CMMotionManager()
     private var haptics: CHHapticEngine?
@@ -155,11 +85,7 @@ final class HandpanEngine: ObservableObject {
         haptics?.stop()
         haptics = nil
         #endif
-        #if canImport(AVFAudio)
-        // Let the choke finish before the engine stops (no click).
-        let a = audio
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { a.stop() }
-        #endif
+        app?.synth.release(user: "handpan")
         if startedMIDI {
             startedMIDI = false
             app?.setInstrumentMIDI(false)
@@ -246,13 +172,7 @@ final class HandpanEngine: ObservableObject {
         settings = s
     }
 
-    private var builtInVoice: HandpanVoice? {
-        #if canImport(AVFAudio)
-        return audio.voice
-        #else
-        return nil
-        #endif
-    }
+    private var builtInVoice: HandpanVoice? { app?.synth.handpanVoice }
 
     private func allOff() {
         let off = handpan.allOff()
@@ -303,15 +223,17 @@ final class HandpanEngine: ObservableObject {
     }
 
     private func applyOutput() {
-        #if canImport(AVFAudio)
+        guard let app else { return }
         if settings.output.playsBuiltIn {
-            if audio.start() == nil { audioError = "Built-in audio could not start: \(audio.lastError ?? "unknown error")" } else { audioError = nil }
+            if !app.synth.acquire(user: "handpan", voice: .handpan) {
+                audioError = "Built-in audio could not start: \(app.synth.lastError ?? "unknown error")"
+            } else {
+                audioError = nil
+            }
         } else {
-            audio.stop()
+            app.synth.release(user: "handpan")
             audioError = nil
         }
-        #endif
-        guard let app else { return }
         if settings.output.sendsMIDI {
             if !app.instrumentMIDIOn {
                 app.setInstrumentMIDI(true)

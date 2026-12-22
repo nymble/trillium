@@ -2,26 +2,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
 //
 // Holds the local voice for an audio engine: MIDI goes in from any thread,
-// the engine's render block pulls samples without ever waiting. On iOS the
-// slot lives in the app's existing audio engine (SilentAudioKeepAlive), on
-// macOS in LocalVoicePlayer.
+// the engine's render block pulls samples without ever waiting. Accepts any
+// SynthVoice (HandpanVoice, BellVoice, or a future Rust motion-synth FFI
+// backend).
 
 import Foundation
 
 public final class VoiceSlot: @unchecked Sendable {
     private let lock = NSLock()
-    private var voice: BellVoice?
+    private var voice: (any SynthVoice)?
     /// Render thread only: the voice seen last time the lock was free.
-    private var renderVoice: BellVoice?
+    private var renderVoice: (any SynthVoice)?
 
     public init() {}
 
     /// Install (or remove) the voice. Main thread.
-    public func install(_ v: BellVoice?) {
+    public func install(_ v: (any SynthVoice)?) {
         lock.lock(); voice = v; lock.unlock()
     }
 
-    public var current: BellVoice? {
+    public var current: (any SynthVoice)? {
         lock.lock(); defer { lock.unlock() }; return voice
     }
 
@@ -31,7 +31,7 @@ public final class VoiceSlot: @unchecked Sendable {
     }
 
     /// Render thread: the voice to play now, without blocking.
-    public func voiceForRender() -> BellVoice? {
+    public func voiceForRender() -> (any SynthVoice)? {
         if lock.try() {
             renderVoice = voice
             lock.unlock()

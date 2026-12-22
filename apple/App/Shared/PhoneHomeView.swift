@@ -12,7 +12,12 @@ import TrillKit
 struct PhoneHomeView: View {
     @EnvironmentObject var model: AppModel
     @Binding var openHandpan: Bool
+    @State private var openHex = false
+    #if os(iOS)
+    @State private var openMotion = false
+    #endif
     @State private var handpanSettings = PhoneHandpanSettings.load()
+    @State private var hexSettings = HexSettings.load()
     @State private var showSettings = false
 
     /// Two columns on an iPhone in portrait; more as the width allows
@@ -65,18 +70,34 @@ struct PhoneHomeView: View {
                 .frame(minWidth: 640, minHeight: 560)
                 #endif
         }
-        .onAppear { handpanSettings = PhoneHandpanSettings.load() }
+        .onAppear {
+            handpanSettings = PhoneHandpanSettings.load()
+            hexSettings = HexSettings.load()
+        }
         .onChange(of: openHandpan) { open in
             if !open { handpanSettings = PhoneHandpanSettings.load() }
+        }
+        .onChange(of: openHex) { open in
+            if !open { hexSettings = HexSettings.load() }
         }
         #if os(iOS)
         .fullScreenCover(isPresented: $openHandpan) {
             PhoneHandpanView().environmentObject(model).trilliumStage()
         }
+        .fullScreenCover(isPresented: $openHex) {
+            PhoneHexView().environmentObject(model).trilliumStage()
+        }
+        .fullScreenCover(isPresented: $openMotion) {
+            PhoneSensorsView().environmentObject(model).trilliumStage()
+        }
         #else
         .sheet(isPresented: $openHandpan) {
             PhoneHandpanView().environmentObject(model).trilliumStage()
                 .frame(minWidth: 560, idealWidth: 640, minHeight: 680, idealHeight: 760)
+        }
+        .sheet(isPresented: $openHex) {
+            PhoneHexView().environmentObject(model).trilliumStage()
+                .frame(minWidth: 720, idealWidth: 840, minHeight: 420, idealHeight: 480)
         }
         #endif
     }
@@ -92,16 +113,25 @@ struct PhoneHomeView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Handpan, \(handpanSettings.title)")
             .accessibilityIdentifier("open-handpan")
+        case .hex:
+            let center = HexLayout(transpose: hexSettings.transpose).centerNoteName
+            Button { openHex = true } label: {
+                InstrumentTile(instrument: .hex, subtitle: "Compact 3-4-7 · \(center)") {
+                    HexThumbnail()
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Hex 3-4-7, Compact 3-4-7 centered on \(center)")
+            .accessibilityIdentifier("open-hex")
         #if os(iOS)
         case .motion:
-            NavigationLink {
-                PhoneSensorsView()
-            } label: {
+            Button { openMotion = true } label: {
                 InstrumentTile(instrument: .motion, subtitle: instrument.subtitle) {
                     SymbolThumbnail(symbol: "gyroscope")
                 }
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Motion, \(instrument.subtitle)")
             .accessibilityIdentifier("open-motion")
         #endif
         }
