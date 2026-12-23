@@ -114,4 +114,45 @@ final class PhoneMotionTests: XCTestCase {
         s.save(d)
         XCTAssertEqual(PhoneMotionSettings.load(d), s)
     }
+
+    func testLiveTiltNotesPlayImmediatelyOnZoneCrossing() {
+        var s = PhoneMotionSettings.liveTestDefault
+        s.strikes = false
+        s.tiltControllers = false
+        var p = PhoneMotionInstrument(settings: s)
+        // Start level (zone 2 = E4, 64)
+        XCTAssertEqual(p.motion(pitch: 0, roll: 0, userAccel: still, time: 0.0), [])
+        // Roll right past responsive zone edge (zoneDeg=9, hyst=1.5 -> edge 6.0°): immediate G4 (67)
+        let first = p.motion(pitch: 0, roll: rad(7.0), userAccel: still, time: 0.05)
+        XCTAssertEqual(noteOns(first).map { $0[1] }, [67])
+        // Roll further right into zone 4 (A4, 69): ends G4 and starts A4 immediately
+        let second = p.motion(pitch: 0, roll: rad(16.0), userAccel: still, time: 0.10)
+        XCTAssertEqual(second.count, 2)
+        XCTAssertEqual(second[0], [0x80, 67, 0])
+        XCTAssertEqual(second[1][0], 0x90)
+        XCTAssertEqual(second[1][1], 69)
+    }
+
+    func testDownbeatOnlyIgnoresUpwardRebound() {
+        var s = PhoneMotionSettings.liveTestDefault
+        s.liveTiltNotes = false
+        s.tiltControllers = false
+        s.thresholdG = 0.6
+        var p = PhoneMotionInstrument(settings: s)
+        // Gravity pointing -Z: downward acceleration is -Z, upward rebound is +Z.
+        let grav = (0.0, 0.0, -1.0)
+        var out: [[UInt8]] = []
+        // Upward jerk (+1.5 g in +Z, opposite to gravity) must NOT strike.
+        for (i, az) in [0.0, 0.8, 1.5, 0.9, 0.0].enumerated() {
+            out += p.motion(pitch: 0, roll: 0, userAccel: (0, 0, az), gravity: grav, time: Double(i) * 0.01)
+        }
+        XCTAssertEqual(noteOns(out).count, 0, "upward motion should not trigger a downbeat strike")
+
+        // Downward strike (-1.4 g in Z, aligned with gravity) followed by upward rebound (+1.2 g) triggers ONCE.
+        for (i, az) in [0.0, -0.8, -1.4, -0.5, 0.0, 1.2, 0.8, 0.0].enumerated() {
+            out += p.motion(pitch: 0, roll: 0, userAccel: (0, 0, az), gravity: grav, time: 0.2 + Double(i) * 0.01)
+        }
+        XCTAssertEqual(noteOns(out).count, 1)
+        XCTAssertEqual(p.state.strikes, 1)
+    }
 }

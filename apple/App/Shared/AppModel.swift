@@ -104,6 +104,9 @@ final class AppModel: ObservableObject {
     let keepAlive = SilentAudioKeepAlive()
     #endif
 
+    /// Shared built-in Swift synth engine + virtual CoreMIDI destination ("Trillium Synth In").
+    let synth = AppSynthEngine()
+
     // Instrument router (AppModel+Output.swift): where board, app-generated
     // and phone-sensor MIDI goes. The default does what the app always did.
     @Published var routerConfig = RouterPreference().config
@@ -114,7 +117,7 @@ final class AppModel: ObservableObject {
     #endif
     #if os(iOS)
     /// Core Motion and the phone sensors instrument (PhoneSensorsView.swift).
-    lazy var phoneSensors = PhoneSensorsEngine(output: output)
+    lazy var phoneSensors = PhoneSensorsEngine(output: output, voiceSlot: synth.slot)
     #endif
     /// The phone sensors screen is open (its MIDI plays only then).
     @Published var phoneSensorsVisible = false { didSet { if phoneSensorsVisible != oldValue { updateLocalVoice() } } }
@@ -208,6 +211,8 @@ final class AppModel: ObservableObject {
         } catch {
             midiError = error.localizedDescription
         }
+        // Expose our built-in synth as "Trillium Synth In" on the CoreMIDI bus.
+        synth.startMIDIInput()
         refreshEndpoints()
         // App-generated MIDI stays on across launches, so music apps opened
         // later find the "Trillium Instrument" source without a refresh.
@@ -226,10 +231,13 @@ final class AppModel: ObservableObject {
 
     func refreshEndpoints() {
         guard let c = client else { return }
-        // Never offer the app's own instrument source as an input (no loops).
-        let own = appMIDISource?.uniqueID
-        sources = c.sources().filter { $0.id != own }
-        destinations = c.destinations()
+        // Never offer the app's own virtual endpoints ("Trillium Instrument"
+        // or "Trillium Synth In") as inputs or direct targets (no MIDI loops).
+        var ownIDs = Set<Int32>()
+        if let srcID = appMIDISource?.uniqueID { ownIDs.insert(srcID) }
+        if let dstID = synth.midiDestinationUniqueID { ownIDs.insert(dstID) }
+        sources = MIDILoopGuard.filterSources(c.sources(), ownIDs: ownIDs, id: \.id, name: \.title)
+        destinations = MIDILoopGuard.filterDestinations(c.destinations(), ownIDs: ownIDs, id: \.id, name: \.title)
         // Suggest the Trill ports once, without sending anything: port 1 =
         // instrument output, port 2 = configuration. The user still has to
         // press Connect before the app sends a byte.
