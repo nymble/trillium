@@ -110,8 +110,8 @@ final class PhoneSensorsEngine: @unchecked Sendable {
 
 struct PhoneSensorsView: View {
     @EnvironmentObject var model: AppModel
-    @Environment(.dismiss) private var dismiss
-    @Environment(.scenePhase) private var scenePhase
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @State private var engine: PhoneSensorsEngine?
     @State private var state = PhoneMotionState()
     @State private var settings = PhoneMotionSettings.loadLiveTest()
@@ -146,7 +146,7 @@ struct PhoneSensorsView: View {
                     }
 
                     HStack(spacing: 8) {
-                        ForEach(0..<PhoneMotionInstrument.zones, id: .self) { z in
+                        ForEach(0..<PhoneMotionInstrument.zones, id: \.self) { z in
                             let n = inst.note(zone: z)
                             let selected = z == state.zone
                             Text(NoteName.name(UInt8(n)))

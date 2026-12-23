@@ -365,7 +365,7 @@ struct PhoneHexView: View {
                 Text("MIDI channel")
                 Spacer()
                 Picker("MIDI channel", selection: $engine.settings.channel) {
-                    ForEach(0..<16, id: .self) { Text("\($0 + 1)").tag($0) }
+                    ForEach(0..<16, id: \.self) { Text("\($0 + 1)").tag($0) }
                 }
                 .labelsHidden()
             }
