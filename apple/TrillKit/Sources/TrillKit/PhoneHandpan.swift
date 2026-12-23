@@ -52,12 +52,14 @@ public struct HandpanPadPlace: Identifiable, Equatable, Sendable {
 
 /// Saved choices for the phone Handpan.
 public struct PhoneHandpanSettings: Codable, Equatable, Sendable {
-    public static let defaultsKey = "phoneHandpan.v1"
+    public static let defaultsKey = "phoneHandpan.v2"
+    /// Earlier saves (tilt on by default); read once and carried over with the new defaults.
+    static let legacyDefaultsKey = "phoneHandpan.v1"
 
     public var scaleID: String
     public var dingMIDI: Int
     public var output: HandpanOutput
-    /// Tilt shapes brightness and ring time.
+    /// Tilt shapes brightness and ring time. Off by default.
     public var tilt: Bool
     /// Tapping the phone's body plays an accent on the ding.
     public var bodyTaps: Bool
@@ -65,9 +67,14 @@ public struct PhoneHandpanSettings: Codable, Equatable, Sendable {
     public var haptics: Bool
     /// MIDI channel, 0…15.
     public var channel: Int
+    /// Mirror the tone fields left to right (the earlier layout).
+    public var flipped: Bool
+    /// Holding a field, then moving the finger up or down, stretches its pitch.
+    public var holdStretch: Bool
 
     public init(scaleID: String = HandpanScale.all[0].id, dingMIDI: Int? = nil, output: HandpanOutput = .builtIn,
-                tilt: Bool = true, bodyTaps: Bool = true, haptics: Bool = true, channel: Int = 0) {
+                tilt: Bool = false, bodyTaps: Bool = true, haptics: Bool = true, channel: Int = 0,
+                flipped: Bool = false, holdStretch: Bool = false) {
         self.scaleID = scaleID
         self.dingMIDI = dingMIDI ?? (HandpanScale.named(scaleID) ?? HandpanScale.all[0]).ding.midi
         self.output = output
@@ -75,6 +82,27 @@ public struct PhoneHandpanSettings: Codable, Equatable, Sendable {
         self.bodyTaps = bodyTaps
         self.haptics = haptics
         self.channel = max(0, min(15, channel))
+        self.flipped = flipped
+        self.holdStretch = holdStretch
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case scaleID, dingMIDI, output, tilt, bodyTaps, haptics, channel, flipped, holdStretch
+    }
+
+    /// Missing keys take their defaults, so saves from earlier versions still load.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = PhoneHandpanSettings()
+        self.init(scaleID: try c.decodeIfPresent(String.self, forKey: .scaleID) ?? d.scaleID,
+                  dingMIDI: try c.decodeIfPresent(Int.self, forKey: .dingMIDI),
+                  output: try c.decodeIfPresent(HandpanOutput.self, forKey: .output) ?? d.output,
+                  tilt: try c.decodeIfPresent(Bool.self, forKey: .tilt) ?? d.tilt,
+                  bodyTaps: try c.decodeIfPresent(Bool.self, forKey: .bodyTaps) ?? d.bodyTaps,
+                  haptics: try c.decodeIfPresent(Bool.self, forKey: .haptics) ?? d.haptics,
+                  channel: try c.decodeIfPresent(Int.self, forKey: .channel) ?? d.channel,
+                  flipped: try c.decodeIfPresent(Bool.self, forKey: .flipped) ?? d.flipped,
+                  holdStretch: try c.decodeIfPresent(Bool.self, forKey: .holdStretch) ?? d.holdStretch)
     }
 
     public var scale: HandpanScale { HandpanScale.named(scaleID) ?? HandpanScale.all[0] }
@@ -89,9 +117,16 @@ public struct PhoneHandpanSettings: Codable, Equatable, Sendable {
     public var title: String { scale.title(dingMIDI: dingMIDI) }
 
     public static func load(defaults: UserDefaults = .standard) -> PhoneHandpanSettings {
-        guard let d = defaults.data(forKey: defaultsKey),
-              let s = try? JSONDecoder().decode(PhoneHandpanSettings.self, from: d) else { return PhoneHandpanSettings() }
-        return s
+        if let d = defaults.data(forKey: defaultsKey),
+           let s = try? JSONDecoder().decode(PhoneHandpanSettings.self, from: d) { return s }
+        // Carry over an earlier save: keep the scale, ding, output and channels,
+        // and take the new defaults for tilt (now off), layout and hold and stretch.
+        if let d = defaults.data(forKey: legacyDefaultsKey),
+           let old = try? JSONDecoder().decode(PhoneHandpanSettings.self, from: d) {
+            return PhoneHandpanSettings(scaleID: old.scaleID, dingMIDI: old.dingMIDI, output: old.output,
+                                        bodyTaps: old.bodyTaps, haptics: old.haptics, channel: old.channel)
+        }
+        return PhoneHandpanSettings()
     }
 
     public func save(defaults: UserDefaults = .standard) {
@@ -125,11 +160,15 @@ public struct PhoneHandpan: Equatable, Sendable {
 
     /// Angle of tone field k of n, degrees clockwise from the top: like a
     /// handpan seen from above with the player at the bottom, the lowest at
-    /// the bottom, then alternating right and left up to the top.
-    public static func angle(field k: Int, of n: Int) -> Double {
+    /// the bottom, then alternating left and right up to the top, as makers
+    /// number the fields (field 1, the lowest, at the bottom; field 2 to its
+    /// left). `flipped` mirrors it left to right.
+    public static func angle(field k: Int, of n: Int, flipped: Bool = false) -> Double {
         let step = 360 / Double(max(n, 1))
         let j = Double((k + 1) / 2)
-        let a = k % 2 == 1 ? 180 - j * step : 180 + j * step
+        let oddOnLeft = k % 2 == 1
+        let left = flipped ? !oddOnLeft : oddOnLeft
+        let a = left ? 180 + j * step : 180 - j * step
         return (a.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360)
     }
 
@@ -139,7 +178,7 @@ public struct PhoneHandpan: Equatable, Sendable {
         let r = min(0.24, Self.ringRadius * sin(Double.pi / Double(max(n, 2))) * 0.92)
         var out = [HandpanPadPlace(pad: .ding, note: ding, x: 0, y: 0, radius: Self.dingRadius)]
         for (k, note) in fields.enumerated() {
-            let a = Self.angle(field: k, of: n) * .pi / 180
+            let a = Self.angle(field: k, of: n, flipped: settings.flipped) * .pi / 180
             out.append(HandpanPadPlace(pad: .tone(k), note: note,
                                        x: Self.ringRadius * sin(a), y: -Self.ringRadius * cos(a), radius: r))
         }
@@ -207,6 +246,13 @@ public struct PhoneHandpan: Equatable, Sendable {
         return [[0xB0 | ch, 74, e.brightness], [0xB0 | ch, 72, e.ring]]
     }
 
+    /// Pitch bend on the channel, in semitones, assuming the usual ±2 semitone range.
+    public func pitchBend(semitones: Double) -> [UInt8] {
+        let n = max(-1, min(1, semitones / HandpanStretch.rangeSemitones))
+        let v = max(0, min(16383, Int((8192 + n * 8191).rounded())))
+        return [0xE0 | UInt8(settings.channel & 0x0F), UInt8(v & 0x7F), UInt8(v >> 7)]
+    }
+
     /// Notes off on the channel (All Notes Off, All Sound Off), for leaving the instrument.
     public func allOff() -> [[UInt8]] {
         let ch = UInt8(settings.channel & 0x0F)
@@ -214,29 +260,80 @@ public struct PhoneHandpan: Equatable, Sendable {
     }
 }
 
-/// Body taps: a sharp peak in user acceleration (gravity removed) above a
-/// threshold plays once, then nothing for a refractory time, and nothing
-/// shortly after a screen touch (a finger on the glass shakes the phone too).
+/// Body taps: a downward strike of the phone (along gravity) plays once at
+/// its peak, then nothing until the motion settles back below half the
+/// threshold (re-arm) and a refractory time has passed. The upward rebound
+/// of a shake points against gravity, so it never plays: one shake, one
+/// strike. Nothing plays shortly after a screen touch (a finger on the
+/// glass shakes the phone too).
 public struct ImpactDetector: Equatable, Sendable {
     public var thresholdG: Double
     public var refractory: Double
     public var touchQuiet: Double
+    /// Re-arm once the downward acceleration falls below this share of the threshold.
+    public var rearmFraction: Double
     private var lastHit = -Double.infinity
     private var lastTouch = -Double.infinity
+    private var armed = true
+    /// Watching a downward rise for its peak.
+    private var tracking = false
+    private var peak = 0.0
+    private var previous = 0.0
 
-    public init(thresholdG: Double = 0.9, refractory: Double = 0.18, touchQuiet: Double = 0.15) {
+    public init(thresholdG: Double = 0.9, refractory: Double = 0.2, touchQuiet: Double = 0.15, rearmFraction: Double = 0.5) {
         self.thresholdG = thresholdG; self.refractory = refractory; self.touchQuiet = touchQuiet
+        self.rearmFraction = rearmFraction
     }
 
     public mutating func touched(at t: Double) { lastTouch = t }
 
-    /// One acceleration sample (g, gravity removed) at time t (seconds).
-    /// Returns a velocity when it is a tap.
-    public mutating func sample(x: Double, y: Double, z: Double, at t: Double) -> UInt8? {
-        let g = (x * x + y * y + z * z).squareRoot()
-        guard g >= thresholdG, t - lastHit >= refractory, t - lastTouch >= touchQuiet else { return nil }
+    /// One sample at time t (seconds): user acceleration (g, gravity removed)
+    /// and the gravity vector from the same motion update, any consistent
+    /// frame and sign. Returns a velocity when a downward strike peaks.
+    public mutating func sample(x: Double, y: Double, z: Double,
+                                gravityX gx: Double, gravityY gy: Double, gravityZ gz: Double,
+                                at t: Double) -> UInt8? {
+        let gm = (gx * gx + gy * gy + gz * gz).squareRoot()
+        // Positive when the phone accelerates downward.
+        let down = gm > 0.2 ? (x * gx + y * gy + z * gz) / gm : 0
+        defer { previous = down }
+
+        if !armed {
+            tracking = false
+            if down < thresholdG * rearmFraction { armed = true }
+            return nil
+        }
+        guard t - lastTouch >= touchQuiet else { tracking = false; return nil }
+
+        if !tracking {
+            if down >= thresholdG, down >= previous, t - lastHit >= refractory {
+                tracking = true
+                peak = down
+            }
+            return nil
+        }
+        if down > peak { peak = down; return nil }
+        guard down < previous else { return nil }
+        // The peak just passed: strike with the velocity of the peak.
+        tracking = false
+        armed = false
         lastHit = t
-        let over = min(1, (g - thresholdG) / (thresholdG * 2))
+        let over = min(1, (peak - thresholdG) / (thresholdG * 2))
         return UInt8((70 + 57 * over).rounded())
+    }
+}
+
+/// Hold and stretch: after a field is held for `holdSeconds`, moving the
+/// finger up or down bends that note's pitch, up to `rangeSemitones` each
+/// way over `fullPoints`.
+public enum HandpanStretch {
+    public static let holdSeconds = 0.25
+    public static let fullPoints = 80.0
+    public static let rangeSemitones = 2.0
+
+    /// Semitones for a vertical move of `dy` points (positive down, so up raises the pitch).
+    public static func semitones(dy: Double) -> Double {
+        let n = max(-1, min(1, -dy / fullPoints))
+        return n * rangeSemitones
     }
 }

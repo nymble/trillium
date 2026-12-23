@@ -93,4 +93,45 @@ final class HandpanVoiceTests: XCTestCase {
         hard.strike(note: 62, velocity: 120)
         XCTAssertGreaterThan(peak(hard.render(frames: 2400)), peak(soft.render(frames: 2400)) * 1.5)
     }
+
+    /// Fundamental estimate from upward zero crossings.
+    private func frequency(_ b: ArraySlice<Float>, rate: Double) -> Double {
+        var crossings = 0
+        var prev: Float = 0
+        for x in b {
+            if prev <= 0, x > 0 { crossings += 1 }
+            prev = x
+        }
+        return Double(crossings) * rate / Double(b.count)
+    }
+
+    func testPerNoteBendRaisesOnlyThatNote() {
+        let rate = 48_000.0
+        func run(_ bendNote: UInt8?, _ semis: Double) -> Double {
+            let v = HandpanVoice(sampleRate: rate)
+            v.strike(note: 69, velocity: 110)
+            _ = v.render(frames: 480)
+            if let n = bendNote { v.bend(note: n, semitones: semis) }
+            let b = v.render(frames: 24_000)
+            return frequency(b[2400...], rate: rate)
+        }
+        let plain = run(nil, 0)
+        let up = run(69, 2)
+        let other = run(60, 2)
+        XCTAssertEqual(plain, 440, accuracy: 12)
+        XCTAssertEqual(up / plain, pow(2, 2.0 / 12), accuracy: 0.03)
+        XCTAssertEqual(other, plain, accuracy: 3, "bending another pitch leaves this note alone")
+    }
+
+    func testChannelPitchBendBendsRingingNotes() {
+        let rate = 48_000.0
+        let v = HandpanVoice(sampleRate: rate)
+        v.strike(note: 69, velocity: 110)
+        _ = v.render(frames: 480)
+        let a = frequency(v.render(frames: 24_000)[2400...], rate: rate)
+        v.handle([0xE0, 0x7F, 0x7F])
+        let b = frequency(v.render(frames: 24_000)[2400...], rate: rate)
+        XCTAssertEqual(b / a, pow(2, 2.0 / 12), accuracy: 0.04)
+        XCTAssertTrue(v.render(frames: 4800).allSatisfy { $0.isFinite })
+    }
 }

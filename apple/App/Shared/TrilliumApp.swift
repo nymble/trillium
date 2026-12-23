@@ -5,6 +5,9 @@ import SwiftUI
 @main
 struct TrilliumApp: App {
     @StateObject private var model = AppModel()
+    #if os(iOS)
+    @UIApplicationDelegateAdaptor(TrilliumAppDelegate.self) private var appDelegate
+    #endif
 
     init() {
         #if os(iOS)

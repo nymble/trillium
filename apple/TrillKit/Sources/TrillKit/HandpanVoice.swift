@@ -10,6 +10,8 @@
 // MIDI in (any channel): note-on strikes (a note-off is ignored: a struck
 // field rings out on its own), CC74 sets brightness, CC72 sets ring time,
 // CC120 / CC123 choke everything. Velocity sets level and brightness.
+// Pitch bend (0xE0) bends every ringing note; `bend(note:semitones:)` bends
+// only the ringing notes of one pitch, for per-field expression.
 //
 // Real-time rules as BellVoice: render never allocates and never waits for
 // a lock; MIDI from other threads goes through a fixed queue the render
@@ -49,6 +51,10 @@ public final class HandpanVoice: @unchecked Sendable {
         var choke: Float = 1
         var chokeStep: Float = 0
         var renormCountdown = 0
+        /// Unbent fundamental, Hz.
+        var baseHz: Float = 440
+        /// Per-note bend, semitones (added to the channel bend).
+        var bend: Float = 0
 
         init() {
             for p in [re, im, cosW, sinW, amp, decay] { p.initialize(repeating: 0, count: HandpanVoice.partials) }
@@ -67,23 +73,37 @@ public final class HandpanVoice: @unchecked Sendable {
     }
 
     private let lock = NSLock()
-    private var queue: [(UInt8, UInt8, UInt8)]
+    private var queue: [Command]
     private var queued = 0
     private var dropped = 0
     private var pendingGain: Float = 0.8
     // Render-thread state.
-    private var taken: [(UInt8, UInt8, UInt8)]
+    private var taken: [Command]
     private let pool: [Slot]
     private var renderGain: Float = 0.8
     private var brightness: Float = 0.5
     private var sustain: Float = 0.5
     private var counter = 0
     private var notesPlayed = 0
+    /// Channel pitch bend, semitones.
+    private var channelBend: Float = 0
+
+    /// One queued message: a MIDI channel message, or a per-note bend.
+    struct Command {
+        var status: UInt8
+        var d1: UInt8
+        var d2: UInt8
+        var bend: Float = 0
+        var perNote = false
+    }
+
+    /// Largest bend accepted, semitones.
+    public static let maxBend: Float = 12
 
     public init(sampleRate: Double) {
         self.sampleRate = Float(sampleRate > 0 ? sampleRate : 48_000)
-        queue = Array(repeating: (0, 0, 0), count: Self.queueCapacity)
-        taken = Array(repeating: (0, 0, 0), count: Self.queueCapacity)
+        queue = Array(repeating: Command(status: 0, d1: 0, d2: 0), count: Self.queueCapacity)
+        taken = Array(repeating: Command(status: 0, d1: 0, d2: 0), count: Self.queueCapacity)
         pool = (0..<Self.slots).map { _ in Slot() }
     }
 
@@ -92,12 +112,23 @@ public final class HandpanVoice: @unchecked Sendable {
         guard bytes.count >= 2, bytes[0] >= 0x80, bytes[0] < 0xF0 else { return }
         lock.lock(); defer { lock.unlock() }
         guard queued < Self.queueCapacity else { dropped += 1; return }
-        queue[queued] = (bytes[0], bytes[1] & 0x7F, bytes.count > 2 ? bytes[2] & 0x7F : 0)
+        queue[queued] = Command(status: bytes[0], d1: bytes[1] & 0x7F, d2: bytes.count > 2 ? bytes[2] & 0x7F : 0)
         queued += 1
     }
 
     /// Strike a note now (same as a note-on). Thread-safe.
     public func strike(note: UInt8, velocity: UInt8) { handle([0x90, note & 0x7F, max(1, velocity & 0x7F)]) }
+
+    /// Bend the ringing notes of one pitch by `semitones` (others unchanged).
+    /// A new strike of that pitch starts unbent. Thread-safe.
+    public func bend(note: UInt8, semitones: Double) {
+        let b = Float(semitones.isFinite ? semitones : 0)
+        lock.lock(); defer { lock.unlock() }
+        guard queued < Self.queueCapacity else { dropped += 1; return }
+        queue[queued] = Command(status: 0, d1: note & 0x7F, d2: 0,
+                                bend: max(-Self.maxBend, min(Self.maxBend, b)), perNote: true)
+        queued += 1
+    }
 
     /// Choke everything (All Sound Off).
     public func silence() { handle([0xB0, 120, 0]) }
@@ -146,8 +177,15 @@ public final class HandpanVoice: @unchecked Sendable {
 
     // MARK: Render thread
 
-    private func apply(_ m: (UInt8, UInt8, UInt8)) {
-        let (status, d1, d2) = m
+    private func apply(_ m: Command) {
+        if m.perNote {
+            for s in pool where s.active && !s.choking && s.note == m.d1 {
+                s.bend = m.bend
+                retune(s)
+            }
+            return
+        }
+        let (status, d1, d2) = (m.status, m.d1, m.d2)
         switch status & 0xF0 {
         case 0x90 where d2 > 0:
             start(note: d1, velocity: d2)
@@ -157,6 +195,10 @@ public final class HandpanVoice: @unchecked Sendable {
             brightness = Float(d2) / 127
         case 0xB0 where d1 == 72:
             sustain = Float(d2) / 127
+        case 0xE0:
+            let v = Int(d1) | (Int(d2) << 7)
+            channelBend = Float(v - 8192) / 8192 * 2
+            for s in pool where s.active { retune(s) }
         default:
             break
         }
@@ -192,6 +234,8 @@ public final class HandpanVoice: @unchecked Sendable {
         s.choking = false
         s.note = note
         s.order = counter
+        s.baseHz = hz
+        s.bend = 0
         s.choke = 1
         s.chokeStep = 0
         s.renormCountdown = 0
@@ -210,6 +254,19 @@ public final class HandpanVoice: @unchecked Sendable {
         s.attack = 0
         s.attackStep = 1 / max(1, Self.attackSeconds * sampleRate)
         notesPlayed += 1
+    }
+
+    /// Set the partial rotation for the slot's current bend. Phase stays continuous.
+    private func retune(_ s: Slot) {
+        let semis = s.bend + channelBend
+        let hz = semis == 0 ? s.baseHz : s.baseHz * powf(2, semis / 12)
+        for p in 0..<Self.partials where s.amp[p] > 0 {
+            let f = hz * Self.ratios[p]
+            guard f < sampleRate * 0.45 else { continue }
+            let w = 2 * Float.pi * f / sampleRate
+            s.cosW[p] = cosf(w)
+            s.sinW[p] = sinf(w)
+        }
     }
 
     static func factor(seconds: Float, rate: Float) -> Float {
