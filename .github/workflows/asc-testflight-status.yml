@@ -31,4 +31,3 @@ jobs:
           EXTERNAL_GROUP: "Trillium"
           BUILD: "12"
         run: python3 tools/asc_testflight_status.py
-# Read-only status check before the 0.8.0 r16 upload.
