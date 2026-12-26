@@ -172,50 +172,6 @@ if fix:
     print("== Builds after fixes")
     show()
 
-
-if os.environ.get("EXPIRE_OLD") == "1":
-    print("== Expire builds 10 through 22")
-    s, b = call("GET", f"/v1/builds?filter[app]={app}&sort=-uploadedDate&limit=200"
-                "&include=preReleaseVersion,buildBetaDetail")
-    if s != 200:
-        print("expire list:", s, b)
-        sys.exit(1)
-    inc = {(x["type"], x["id"]): x for x in b.get("included", [])}
-    nxt = (b.get("links") or {}).get("next")
-    print(f"  listed={len(b.get('data', []))} next={bool(nxt)}")
-    for x in b.get("data", []):
-        a, r = x["attributes"], x["relationships"]
-        pv = inc.get(("preReleaseVersions", (r["preReleaseVersion"]["data"] or {}).get("id")), {}).get("attributes", {})
-        num = a.get("version")
-        plat = pv.get("platform")
-        try:
-            n = int(num)
-        except Exception:
-            print(f"  skip {plat} ({num}) non-integer")
-            continue
-        if n < 10 or n > 22:
-            print(f"  keep {plat} {pv.get('version')} ({num}) expired={a.get('expired')}")
-            continue
-        if a.get("expired"):
-            print(f"  already expired {plat} ({num})")
-            continue
-        s2, r2 = call("PATCH", f"/v1/builds/{x['id']}", {"data": {"type": "builds", "id": x["id"],
-                                                                "attributes": {"expired": True}}})
-        print(f"  expire {plat} ({num}) -> {s2} {r2.get('errors', '')}")
-    print("== Builds after expire")
-    s, b = call("GET", f"/v1/builds?filter[app]={app}&sort=-uploadedDate&limit=200"
-                "&include=preReleaseVersion,buildBetaDetail,betaGroups")
-    inc = {(x["type"], x["id"]): x for x in b.get("included", [])}
-    print(f"  listed={len(b.get('data', []))} next={bool((b.get('links') or {}).get('next'))}")
-    for x in b.get("data", []):
-        a, r = x["attributes"], x["relationships"]
-        pv = inc.get(("preReleaseVersions", (r["preReleaseVersion"]["data"] or {}).get("id")), {}).get("attributes", {})
-        bd = inc.get(("buildBetaDetails", (r["buildBetaDetail"]["data"] or {}).get("id")), {}).get("attributes", {})
-        gs = [gmap.get(g["id"], g["id"]) for g in (r.get("betaGroups", {}).get("data") or [])]
-        print(f"  {pv.get('platform')} {pv.get('version')} ({a['version']}) processing={a.get('processingState')} "
-              f"expired={a.get('expired')} internal={bd.get('internalBuildState')} external={bd.get('externalBuildState')} "
-              f"groups={gs} uploaded={a.get('uploadedDate')}")
-
 print("== Team users (masked)")
 s, u = call("GET", "/v1/users?limit=50")
 for x in u.get("data", []):
