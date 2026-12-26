@@ -8,7 +8,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 TRILLIUM_DSP_REPO="https://github.com/nymble/trillium-dsp.git"
-TRILLIUM_DSP_REV="f929c0370c8b020dc7e96ced50e358e3d573b60b"
+TRILLIUM_DSP_REV="f817578964439d5e3540e5fef431b737a77af0e5"
 SRC_DIR="$ROOT_DIR/build/trillium-dsp-src"
 OUT_DIR="$ROOT_DIR/apple/TrillKit/Frameworks"
 
