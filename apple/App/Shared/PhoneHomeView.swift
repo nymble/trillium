@@ -12,6 +12,7 @@ import TrillKit
 struct PhoneHomeView: View {
     @EnvironmentObject var model: AppModel
     @Binding var openHandpan: Bool
+    @Binding var openAnalysis: Bool
     @State private var openHex = false
     #if os(iOS)
     @State private var openMotion = false
@@ -90,6 +91,9 @@ struct PhoneHomeView: View {
         .fullScreenCover(isPresented: $openMotion) {
             PhoneSensorsView().environmentObject(model).trilliumStage()
         }
+        .fullScreenCover(isPresented: $openAnalysis) {
+            AnalysisView().environmentObject(model).trilliumStage()
+        }
         #else
         .sheet(isPresented: $openHandpan) {
             PhoneHandpanView().environmentObject(model).trilliumStage()
@@ -98,6 +102,10 @@ struct PhoneHomeView: View {
         .sheet(isPresented: $openHex) {
             PhoneHexView().environmentObject(model).trilliumStage()
                 .frame(minWidth: 720, idealWidth: 840, minHeight: 420, idealHeight: 480)
+        }
+        .sheet(isPresented: $openAnalysis) {
+            AnalysisView().environmentObject(model).trilliumStage()
+                .frame(minWidth: 920, idealWidth: 1040, minHeight: 620, idealHeight: 720)
         }
         #endif
     }
@@ -134,6 +142,15 @@ struct PhoneHomeView: View {
             .accessibilityLabel("Motion, \(instrument.subtitle)")
             .accessibilityIdentifier("open-motion")
         #endif
+        case .analysis:
+            Button { openAnalysis = true } label: {
+                InstrumentTile(instrument: .analysis, subtitle: instrument.subtitle) {
+                    AnalysisThumbnail()
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Analysis, \(instrument.subtitle)")
+            .accessibilityIdentifier("open-analysis")
         }
     }
 }

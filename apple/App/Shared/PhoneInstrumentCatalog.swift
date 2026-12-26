@@ -15,6 +15,7 @@ enum PhoneInstrument: String, CaseIterable, Identifiable {
     #if os(iOS)
     case motion
     #endif
+    case analysis
 
     var id: String { rawValue }
 
@@ -25,6 +26,7 @@ enum PhoneInstrument: String, CaseIterable, Identifiable {
         #if os(iOS)
         case .motion: return "Motion"
         #endif
+        case .analysis: return "Analysis"
         }
     }
 
@@ -38,6 +40,7 @@ enum PhoneInstrument: String, CaseIterable, Identifiable {
         #if os(iOS)
         case .motion: return "Tilt, downbeat and touch"
         #endif
+        case .analysis: return "Notes, chords, key & MIDI"
         }
     }
 
@@ -140,5 +143,25 @@ struct SymbolThumbnail: View {
                 .foregroundStyle(Color.Trillium.signal)
         }
         .frame(width: 104, height: 104)
+    }
+}
+
+/// Analysis tile thumbnail: miniature 12-bar chroma preview with chord tones highlighted.
+struct AnalysisThumbnail: View {
+    private let heights: [CGFloat] = [0.35, 0.14, 0.30, 0.12, 0.72, 0.36, 0.15, 0.38, 0.16, 0.96, 0.18, 0.34]
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 4) {
+            ForEach(0..<12, id: \.self) { i in
+                let color: Color = i == 9 ? Color.Trillium.signal : ((i == 0 || i == 4 || i == 7) ? Color.Trillium.amber : Color.Trillium.unavailable)
+                RoundedRectangle(cornerRadius: 2.5)
+                    .fill(color)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: max(8, heights[i] * 78))
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color.Trillium.black))
     }
 }

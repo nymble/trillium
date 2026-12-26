@@ -128,6 +128,9 @@ XCB      := xcodebuild -project $(APPLE)/Trillium.xcodeproj -derivedDataPath $(A
 apple: apple-test apple-mac apple-ios-sim apple-ios-device apple-dist
 
 # Generate apple/Trillium.xcodeproj from apple/project.yml (not committed).
+apple-dsp:
+	$(APPLE)/scripts/build_trillium_dsp.sh
+
 apple-project:
 	cd $(APPLE) && $(XCODEGEN) generate --spec project.yml
 

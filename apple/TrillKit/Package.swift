@@ -2,9 +2,10 @@
 // Copyright (C) 2026 Paul Lambert
 // SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
 //
-// TrillKit: protocol codec, MIDI monitor model, presets, UF2 validation and
+// TrillKit: protocol codec, MIDI monitor model, presets, UF2 validation,
+// real-time music analysis (via trillium-dsp MIT XCFramework), and
 // (on Apple platforms) the CoreMIDI adapter shared by the Trill Mac and iOS
-// apps. Only Apple system frameworks; no third-party dependencies.
+// apps.
 import PackageDescription
 
 let package = Package(
@@ -14,7 +15,17 @@ let package = Package(
         .library(name: "TrillKit", targets: ["TrillKit"]),
     ],
     targets: [
-        .target(name: "TrillKit"),
-        .testTarget(name: "TrillKitTests", dependencies: ["TrillKit"]),
+        .binaryTarget(
+            name: "TrilliumDSPFFI",
+            path: "Frameworks/TrilliumDSP.xcframework"
+        ),
+        .target(
+            name: "TrillKit",
+            dependencies: ["TrilliumDSPFFI"]
+        ),
+        .testTarget(
+            name: "TrillKitTests",
+            dependencies: ["TrillKit"]
+        ),
     ]
 )

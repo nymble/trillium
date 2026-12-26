@@ -18,6 +18,8 @@
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
 	<string>$(MARKETING_VERSION)</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Microphone input is used only for real-time note, chord, and key analysis on this device. No audio is recorded or sent off-device.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Bluetooth is used only to connect your own Trillium instrument for MIDI, through the system Bluetooth MIDI panel. No data is collected, and nothing leaves this device.</string>
 	<key>CFBundleVersion</key>
