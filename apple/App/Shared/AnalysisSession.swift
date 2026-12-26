@@ -24,6 +24,8 @@ struct KeyHistoryEntry: Identifiable, Equatable {
 
 @MainActor
 final class AnalysisSession: ObservableObject {
+    private static let audioSessionUser = "analysis"
+
     @Published var snapshot = MusicAnalysisSnapshot()
     @Published var isLive = false
     @Published var statusLabel = "Ready"
@@ -42,28 +44,45 @@ final class AnalysisSession: ObservableObject {
 
     private var engine: AVAudioEngine?
     private var core: MusicAnalysisCore?
+    private var coreSampleRate: Float = 0
     #if canImport(CoreMIDI)
     private var midiOut: AnalysisMIDIOutput?
     #endif
     private var pollTimer: Timer?
+    private var engineConfigObserver: NSObjectProtocol?
+    private var sessionObservers: [NSObjectProtocol] = []
+    private var wantLive = false
+    private var restartScheduled = false
     private var lastChordLabel = ""
     private var lastKeyLabel = ""
 
     deinit {
         pollTimer?.invalidate()
+        let nc = NotificationCenter.default
+        if let obs = engineConfigObserver {
+            nc.removeObserver(obs)
+        }
+        for obs in sessionObservers {
+            nc.removeObserver(obs)
+        }
         engine?.inputNode.removeTap(onBus: 0)
         engine?.stop()
+        AudioSessionCoordinator.shared.endRecording(user: Self.audioSessionUser)
     }
 
     func start() {
-        guard !isLive else { return }
+        guard !wantLive else { return }
+        wantLive = true
         errorMessage = nil
         requestMicrophonePermission { [weak self] granted in
             Task { @MainActor in
-                guard let self else { return }
+                guard let self, self.wantLive else { return }
                 if granted {
+                    self.installSessionObserversIfNeeded()
                     self.startEngine()
                 } else {
+                    self.wantLive = false
+                    self.isLive = false
                     self.statusLabel = "Mic denied"
                     self.errorMessage = "Enable Microphone access in System Settings to analyze live audio."
                 }
@@ -72,13 +91,11 @@ final class AnalysisSession: ObservableObject {
     }
 
     func stop() {
-        pollTimer?.invalidate()
-        pollTimer = nil
-        if let eng = engine {
-            eng.inputNode.removeTap(onBus: 0)
-            eng.stop()
-        }
-        engine = nil
+        wantLive = false
+        restartScheduled = false
+        teardownEngine()
+        removeSessionObservers()
+        AudioSessionCoordinator.shared.endRecording(user: Self.audioSessionUser)
         #if canImport(CoreMIDI)
         midiOut?.allNotesOff()
         #endif
@@ -87,7 +104,7 @@ final class AnalysisSession: ObservableObject {
     }
 
     func toggleLive() {
-        if isLive { stop() } else { start() }
+        if wantLive || isLive { stop() } else { start() }
     }
 
     func resetHistory() {
@@ -131,43 +148,144 @@ final class AnalysisSession: ObservableObject {
         #endif
     }
 
-    private func startEngine() {
+    private func teardownEngine() {
+        pollTimer?.invalidate()
+        pollTimer = nil
+        if let obs = engineConfigObserver {
+            NotificationCenter.default.removeObserver(obs)
+            engineConfigObserver = nil
+        }
+        if let eng = engine {
+            eng.inputNode.removeTap(onBus: 0)
+            eng.stop()
+        }
+        engine = nil
+    }
+
+    private func installSessionObserversIfNeeded() {
         #if os(iOS)
-        do {
-            let session = AVAudioSession.sharedInstance()
-            try session.setCategory(
-                .playAndRecord,
-                mode: .measurement,
-                options: [.defaultToSpeaker, .allowBluetooth, .mixWithOthers]
-            )
-            try session.setActive(true)
-            if let port = session.currentRoute.inputs.first?.portName, !port.isEmpty {
-                inputName = port
-            } else {
-                inputName = "Microphone"
+        guard sessionObservers.isEmpty else { return }
+        let nc = NotificationCenter.default
+
+        sessionObservers.append(nc.addObserver(
+            forName: AVAudioSession.routeChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.wantLive else { return }
+                self.updateInputName()
+                if !(self.engine?.isRunning ?? false) {
+                    self.scheduleRestart()
+                }
             }
-        } catch {
-            errorMessage = "Audio session error: \(error.localizedDescription)"
-            statusLabel = "Error"
-            return
+        })
+
+        sessionObservers.append(nc.addObserver(
+            forName: AVAudioSession.interruptionNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                  let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                switch type {
+                case .began:
+                    self.teardownEngine()
+                    self.isLive = false
+                    if self.wantLive {
+                        self.statusLabel = "Interrupted"
+                    }
+                case .ended:
+                    if self.wantLive {
+                        self.startEngine()
+                    }
+                @unknown default:
+                    break
+                }
+            }
+        })
+
+        sessionObservers.append(nc.addObserver(
+            forName: AVAudioSession.mediaServicesWereResetNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.wantLive else { return }
+                self.scheduleRestart()
+            }
+        })
+        #endif
+    }
+
+    private func removeSessionObservers() {
+        let nc = NotificationCenter.default
+        for obs in sessionObservers {
+            nc.removeObserver(obs)
+        }
+        sessionObservers.removeAll()
+    }
+
+    private func updateInputName() {
+        #if os(iOS)
+        let session = AVAudioSession.sharedInstance()
+        if let port = session.currentRoute.inputs.first?.portName, !port.isEmpty {
+            inputName = port
+        } else {
+            inputName = "Microphone"
         }
         #else
         inputName = "Built-in microphone"
         #endif
+    }
+
+    private func scheduleRestart() {
+        guard wantLive, !restartScheduled else { return }
+        restartScheduled = true
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            self.restartScheduled = false
+            guard self.wantLive else { return }
+            self.startEngine()
+        }
+    }
+
+    private func startEngine() {
+        teardownEngine()
+
+        do {
+            try AudioSessionCoordinator.shared.beginRecording(user: Self.audioSessionUser)
+            updateInputName()
+        } catch {
+            errorMessage = "Audio session error: \(error.localizedDescription)"
+            statusLabel = "Error"
+            isLive = false
+            return
+        }
 
         let eng = AVAudioEngine()
         let input = eng.inputNode
         let hwFormat = input.outputFormat(forBus: 0)
         guard hwFormat.sampleRate > 0, hwFormat.channelCount > 0 else {
+            AudioSessionCoordinator.shared.endRecording(user: Self.audioSessionUser)
             errorMessage = "No audio input device available."
             statusLabel = "No input"
+            isLive = false
             return
         }
 
         let sr = Float(hwFormat.sampleRate)
-        let analyzer = MusicAnalysisCore(sampleRate: sr)
-        analyzer.setA4Hz(a4Hz)
-        self.core = analyzer
+        let analyzer: MusicAnalysisCore
+        if let existing = core, abs(coreSampleRate - sr) < 1.0 {
+            analyzer = existing
+        } else {
+            analyzer = MusicAnalysisCore(sampleRate: sr)
+            analyzer.setA4Hz(a4Hz)
+            self.core = analyzer
+            self.coreSampleRate = sr
+        }
 
         #if canImport(CoreMIDI)
         if midiOut == nil {
@@ -177,7 +295,7 @@ final class AnalysisSession: ObservableObject {
 
         // Tap receives hardware-format PCM; push channel 0 directly with zero allocations.
         input.removeTap(onBus: 0)
-        input.installTap(onBus: 0, bufferSize: 1024, format: hwFormat) { buffer, _ in
+        input.installTap(onBus: 0, bufferSize: 1024, format: nil) { buffer, _ in
             guard let ch0 = buffer.floatChannelData?[0] else { return }
             let frames = Int(buffer.frameLength)
             if frames > 0 {
@@ -185,17 +303,37 @@ final class AnalysisSession: ObservableObject {
             }
         }
 
+        engineConfigObserver = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange,
+            object: eng,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.scheduleRestart()
+            }
+        }
+
         do {
             eng.prepare()
             try eng.start()
             self.engine = eng
-            self.isLive = true
-            self.statusLabel = "Live"
-            startPolling()
+            let running = eng.isRunning
+            self.isLive = running
+            self.statusLabel = running ? "Live" : "Stopped"
+            self.errorMessage = nil
+            if running {
+                startPolling()
+            }
         } catch {
             input.removeTap(onBus: 0)
+            if let obs = engineConfigObserver {
+                NotificationCenter.default.removeObserver(obs)
+                engineConfigObserver = nil
+            }
+            AudioSessionCoordinator.shared.endRecording(user: Self.audioSessionUser)
             errorMessage = "Could not start audio input: \(error.localizedDescription)"
             statusLabel = "Error"
+            isLive = false
         }
     }
 
@@ -209,6 +347,13 @@ final class AnalysisSession: ObservableObject {
     }
 
     private func refreshSnapshot() {
+        guard let eng = engine, eng.isRunning else {
+            isLive = false
+            if wantLive {
+                statusLabel = "Stopped"
+            }
+            return
+        }
         guard let core else { return }
         let snap = core.snapshot()
         self.snapshot = snap

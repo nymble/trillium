@@ -169,10 +169,7 @@ final class AppSynthEngine: ObservableObject {
         }
         #if os(iOS)
         do {
-            let s = AVAudioSession.sharedInstance()
-            try s.setCategory(.playback, mode: .default, options: [.mixWithOthers])
-            try? s.setPreferredIOBufferDuration(0.005)
-            try s.setActive(true)
+            try AudioSessionCoordinator.shared.configureForPlayback(preferredIOBufferDuration: 0.005)
         } catch {
             lastError = error.localizedDescription
         }
