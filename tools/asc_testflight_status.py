@@ -172,6 +172,23 @@ if fix:
     print("== Builds after fixes")
     show()
 
+if os.environ.get("LIST_ALL") == "1":
+    print("== All builds")
+    s, b = call("GET", f"/v1/builds?filter[app]={app}&sort=-uploadedDate&limit=200"
+                "&include=preReleaseVersion,buildBetaDetail,betaGroups")
+    inc = {(x["type"], x["id"]): x for x in b.get("included", [])}
+    print(f"  listed={len(b.get('data', []))} next={bool((b.get('links') or {}).get('next'))}")
+    for x in b.get("data", []):
+        a, r = x["attributes"], x["relationships"]
+        pv = inc.get(("preReleaseVersions", (r["preReleaseVersion"]["data"] or {}).get("id")), {}).get("attributes", {})
+        bd = inc.get(("buildBetaDetails", (r["buildBetaDetail"]["data"] or {}).get("id")), {}).get("attributes", {})
+        gs = [gmap.get(g["id"], g["id"]) for g in (r.get("betaGroups", {}).get("data") or [])]
+        s2, sub = call("GET", f"/v1/betaAppReviewSubmissions?filter[build]={x['id']}")
+        rv = [y["attributes"].get("betaReviewState") for y in sub.get("data", [])]
+        print(f"  {pv.get('platform')} {pv.get('version')} ({a['version']}) processing={a.get('processingState')} "
+              f"expired={a.get('expired')} internal={bd.get('internalBuildState')} external={bd.get('externalBuildState')} "
+              f"groups={gs} review={rv} uploaded={a.get('uploadedDate')}")
+
 print("== Team users (masked)")
 s, u = call("GET", "/v1/users?limit=50")
 for x in u.get("data", []):
