@@ -189,35 +189,6 @@ if os.environ.get("LIST_ALL") == "1":
               f"expired={a.get('expired')} internal={bd.get('internalBuildState')} external={bd.get('externalBuildState')} "
               f"groups={gs} review={rv} uploaded={a.get('uploadedDate')}")
 
-if os.environ.get("EXPIRE_OLD") == "1":
-    # Keep the current build (23) and the previous build number (22); expire every older active build.
-    print("== Expire active builds older than 22")
-    s, b = call("GET", f"/v1/builds?filter[app]={app}&sort=-uploadedDate&limit=200"
-                "&include=preReleaseVersion,buildBetaDetail")
-    if s != 200:
-        print("expire list:", s, b)
-        sys.exit(1)
-    inc = {(x["type"], x["id"]): x for x in b.get("included", [])}
-    print(f"  listed={len(b.get('data', []))} next={bool((b.get('links') or {}).get('next'))}")
-    for x in b.get("data", []):
-        a, r = x["attributes"], x["relationships"]
-        pv = inc.get(("preReleaseVersions", (r["preReleaseVersion"]["data"] or {}).get("id")), {}).get("attributes", {})
-        plat = pv.get("platform")
-        try:
-            n = int(a.get("version"))
-        except Exception:
-            print(f"  skip {plat} ({a.get('version')}) non-integer")
-            continue
-        if n >= 22:
-            print(f"  keep {plat} ({n}) expired={a.get('expired')}")
-            continue
-        if a.get("expired"):
-            print(f"  already expired {plat} ({n})")
-            continue
-        s2, r2 = call("PATCH", f"/v1/builds/{x['id']}", {"data": {"type": "builds", "id": x["id"],
-                                                                "attributes": {"expired": True}}})
-        print(f"  expire {plat} ({n}) -> {s2} {r2.get('errors', '')}")
-
 print("== Team users (masked)")
 s, u = call("GET", "/v1/users?limit=50")
 for x in u.get("data", []):

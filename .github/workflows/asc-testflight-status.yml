@@ -31,5 +31,4 @@ jobs:
           EXTERNAL_GROUP: "Trillium"
           BUILD: "12"
           LIST_ALL: "1"
-          EXPIRE_OLD: "1"
         run: python3 tools/asc_testflight_status.py
