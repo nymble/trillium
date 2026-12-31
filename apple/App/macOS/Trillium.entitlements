@@ -6,6 +6,9 @@
 	     test path reads the board's second CDC ACM port (/dev/cu.usbmodem…). -->
 	<key>com.apple.security.app-sandbox</key>
 	<true/>
+	<!-- Live microphone input for the Analysis screen. -->
+	<key>com.apple.security.device.audio-input</key>
+	<true/>
 	<key>com.apple.security.device.serial</key>
 	<true/>
 	<!-- Bluetooth MIDI pairing panel (CABTLEMIDIWindowController) scans

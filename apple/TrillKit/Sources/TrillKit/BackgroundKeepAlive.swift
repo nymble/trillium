@@ -133,7 +133,9 @@ public final class SilentAudioKeepAlive {
             if voiceSlot.current?.sampleRate != Float(nodeRate) { voiceSlot.install(BellVoice(sampleRate: nodeRate)) }
             engine.mainMixerNode.outputVolume = 1
             // Small buffers for a tight strike; iOS picks the nearest it supports.
-            try? AVAudioSession.sharedInstance().setPreferredIOBufferDuration(0.005)
+            if !AudioSessionCoordinator.shared.isRecordingActive {
+                try? AVAudioSession.sharedInstance().setPreferredIOBufferDuration(0.005)
+            }
         } else {
             voiceSlot.install(nil)
             // Back to silence at volume 0; an engine never started is left untouched.
@@ -143,9 +145,7 @@ public final class SilentAudioKeepAlive {
 
     private func startEngine() -> Bool {
         do {
-            let s = AVAudioSession.sharedInstance()
-            try s.setCategory(.playback, mode: .default, options: [.mixWithOthers])
-            try s.setActive(true)
+            try AudioSessionCoordinator.shared.configureForPlayback()
             if node == nil {
                 let rate = engine.outputNode.outputFormat(forBus: 0).sampleRate
                 guard let fmt = AVAudioFormat(standardFormatWithSampleRate: rate > 0 ? rate : 48_000, channels: 2) else {
@@ -176,7 +176,9 @@ public final class SilentAudioKeepAlive {
 
     private func stopEngine() {
         engine.stop()
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        if !AudioSessionCoordinator.shared.isRecordingActive {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
     }
 }
 #endif

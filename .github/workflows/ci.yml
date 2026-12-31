@@ -139,6 +139,12 @@ jobs:
           echo "${XCODEGEN_SHA256}  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
           unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+      - name: Install Rust and build TrilliumDSP.xcframework (nymble/trillium-dsp)
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          chmod +x apple/scripts/build_trillium_dsp.sh
+          apple/scripts/build_trillium_dsp.sh
       - name: TrillKit tests on macOS (protocol vectors, model, UF2 checks, CoreMIDI loopback)
         run: make apple-test
       - name: TrillKit tests on the iPhone Simulator

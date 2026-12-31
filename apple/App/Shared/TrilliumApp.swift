@@ -39,6 +39,7 @@ struct ContentView: View {
     @EnvironmentObject var model: AppModel
     @State private var showLanding = ContentView.landingAtLaunch
     @State private var openHandpan = false
+    @State private var openAnalysis = false
 
     /// Tests and screenshots skip the landing with --skip-splash or --entry=.
     static var landingAtLaunch: Bool {
@@ -49,7 +50,7 @@ struct ContentView: View {
     var body: some View {
         ZStack {
             if model.entry == .phone {
-                PhoneHomeView(openHandpan: $openHandpan)
+                PhoneHomeView(openHandpan: $openHandpan, openAnalysis: $openAnalysis)
                     .transition(.opacity)
             } else {
                 TabView(selection: $model.tab) {
@@ -86,6 +87,10 @@ struct ContentView: View {
         if args.contains("--open=handpan") {
             model.entry = .phone
             openHandpan = true
+        }
+        if args.contains("--open=analysis") {
+            model.entry = .phone
+            openAnalysis = true
         }
         if let arg = args.first(where: { $0.hasPrefix("--tab=") }) {
             // Tabs are the device screens.
