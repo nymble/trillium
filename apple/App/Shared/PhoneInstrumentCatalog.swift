@@ -12,6 +12,8 @@ import TrillKit
 enum PhoneInstrument: String, CaseIterable, Identifiable {
     case handpan
     case hex
+    case tonnetz
+    case cubeDance
     #if os(iOS)
     case motion
     #endif
@@ -23,6 +25,8 @@ enum PhoneInstrument: String, CaseIterable, Identifiable {
         switch self {
         case .handpan: return "Handpan"
         case .hex: return "Hex 3-4-7"
+        case .tonnetz: return "Tonnetz"
+        case .cubeDance: return "Cube Dance"
         #if os(iOS)
         case .motion: return "Motion"
         #endif
@@ -37,6 +41,8 @@ enum PhoneInstrument: String, CaseIterable, Identifiable {
         case .hex:
             let center = HexLayout(transpose: HexSettings.load().transpose).centerNoteName
             return "Compact 3-4-7 · \(center)"
+        case .tonnetz: return "Triads & P / L / R lattice"
+        case .cubeDance: return "28-chord voice leading"
         #if os(iOS)
         case .motion: return "Tilt, downbeat and touch"
         #endif
@@ -163,5 +169,68 @@ struct AnalysisThumbnail: View {
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         .background(RoundedRectangle(cornerRadius: 12).fill(Color.Trillium.black))
+    }
+}
+
+/// The Tonnetz tile thumbnail: triangular lattice with highlighted major/minor triads.
+struct TonnetzThumbnail: View {
+    var body: some View {
+        Canvas { context, size in
+            let w = Double(size.width), h = Double(size.height)
+            let s = min(w / 3.2, h / 2.2)
+            let dy = s * 3.0.squareRoot() / 2.0
+            let ox = w / 2.0 - s * 0.75
+            let oy = h / 2.0 + dy * 0.45
+            func pt(_ u: Double, _ v: Double) -> CGPoint {
+                CGPoint(x: ox + (u + 0.5 * v) * s, y: oy - v * dy)
+            }
+            // Highlight C major (up) and Em (down)
+            var maj = Path()
+            maj.move(to: pt(0, 0)); maj.addLine(to: pt(1, 0)); maj.addLine(to: pt(0, 1)); maj.closeSubpath()
+            context.fill(maj, with: .color(Color.Trillium.signal.opacity(0.45)))
+            context.stroke(maj, with: .color(Color.Trillium.signal), lineWidth: 1.4)
+
+            var minT = Path()
+            minT.move(to: pt(1, 0)); minT.addLine(to: pt(0, 1)); minT.addLine(to: pt(1, 1)); minT.closeSubpath()
+            context.fill(minT, with: .color(Color(red: 0.23, green: 0.51, blue: 0.84).opacity(0.40)))
+            context.stroke(minT, with: .color(Color(red: 0.23, green: 0.51, blue: 0.84)), lineWidth: 1.4)
+
+            let pts: [(CGPoint, Color)] = [
+                (pt(0, 0), Color.Trillium.signal),
+                (pt(1, 0), Color(red: 0.23, green: 0.51, blue: 0.84)),
+                (pt(0, 1), Color(red: 0.28, green: 0.70, blue: 0.34)),
+                (pt(1, 1), Color(red: 0.88, green: 0.32, blue: 0.46)),
+                (pt(-0.5, 0.5), Color.Trillium.amber),
+            ]
+            for (p, col) in pts {
+                let c = Path(ellipseIn: CGRect(x: p.x - 5, y: p.y - 5, width: 10, height: 10))
+                context.fill(c, with: .color(col))
+            }
+        }
+    }
+}
+
+/// The Cube Dance tile thumbnail: 4-cube circular ring with 4 amber augmented bridges.
+struct CubeDanceThumbnail: View {
+    var body: some View {
+        Canvas { context, size in
+            let cx = Double(size.width) / 2.0
+            let cy = Double(size.height) / 2.0
+            let r = min(cx, cy) * 0.72
+            let ring = Path(ellipseIn: CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2))
+            context.stroke(ring, with: .color(Color.Trillium.warmWhite.opacity(0.18)), lineWidth: 1.2)
+
+            for h in 0..<12 {
+                let a = -Double.pi / 2.0 + Double(h) * (2.0 * Double.pi / 12.0)
+                let px = cx + r * cos(a)
+                let py = cy + r * sin(a)
+                let isAug = (h % 3 == 0)
+                let isMaj = (h % 3 == 2)
+                let nr: Double = isAug ? 5.5 : 3.8
+                let col: Color = isAug ? Color.Trillium.amber : (isMaj ? Color.Trillium.signal : Color(red: 0.23, green: 0.51, blue: 0.84))
+                let dot = Path(ellipseIn: CGRect(x: px - nr, y: py - nr, width: nr * 2, height: nr * 2))
+                context.fill(dot, with: .color(col))
+            }
+        }
     }
 }

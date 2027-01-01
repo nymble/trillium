@@ -58,6 +58,30 @@ final class SimulatorScreenshots: XCTestCase {
         }
     }
 
+    func testCaptureHarmonyInstruments() throws {
+        let out = try Self.outputDirectory()
+        let device = XCUIDevice.shared
+        for instrument in ["tonnetz", "cube-dance"] {
+            let app = XCUIApplication()
+            app.launchArguments = ["--skip-splash", "--open=\(instrument)", "-AppleInterfaceStyle", "Light"]
+            app.launch()
+            XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+            let id = instrument == "tonnetz" ? "tonnetz-close" : "cubedance-close"
+            XCTAssertTrue(app.buttons[id].waitForExistence(timeout: 10))
+
+            device.orientation = .portrait
+            Thread.sleep(forTimeInterval: 1.5)
+            try Self.writeScreenshot(name: "\(instrument)-portrait", to: out)
+
+            device.orientation = .landscapeLeft
+            Thread.sleep(forTimeInterval: 1.5)
+            try Self.writeScreenshot(name: "\(instrument)-landscape", to: out)
+
+            device.orientation = .portrait
+            app.terminate()
+        }
+    }
+
     private static func outputDirectory() throws -> URL {
         let dir = FileManager.default
             .urls(for: .documentDirectory, in: .userDomainMask)[0]

@@ -41,6 +41,9 @@ RUNNER_BUNDLES = (
     TEST_BUNDLE,
 )
 
+HARMONY_INSTRUMENTS = ("tonnetz", "cube-dance")
+EXPECTED += [f"{name}-{orient}.png" for name in HARMONY_INSTRUMENTS for orient in ORIENTATIONS]
+
 
 def repo_root() -> Path:
     return Path(__file__).resolve().parents[2]
@@ -274,6 +277,22 @@ def simctl_fallback(udid: str, app: Path, bundle: str, out: Path) -> None:
             rotate_with_osascript("portrait")
         else:
             print(f"could not rotate for {land.name}", file=sys.stderr, flush=True)
+    for instrument in HARMONY_INSTRUMENTS:
+        for orient in ORIENTATIONS:
+            dest = out / f"{instrument}-{orient}.png"
+            if dest.exists() and dest.stat().st_size >= 100:
+                continue
+            simctl("terminate", udid, bundle, check=False)
+            time.sleep(0.5)
+            simctl("launch", udid, bundle, "--skip-splash", f"--open={instrument}")
+            time.sleep(2.5)
+            if orient == "landscape" and not rotate_with_osascript("landscape"):
+                print(f"could not rotate for {dest.name}", file=sys.stderr, flush=True)
+                continue
+            simctl("io", udid, "screenshot", str(dest))
+            print(f"wrote {dest}", flush=True)
+            if orient == "landscape":
+                rotate_with_osascript("portrait")
 
 
 def parse_args(argv: list[str], root: Path) -> argparse.Namespace:

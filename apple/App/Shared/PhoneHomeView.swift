@@ -14,12 +14,15 @@ struct PhoneHomeView: View {
     @Binding var openHandpan: Bool
     @Binding var openAnalysis: Bool
     @Binding var openHex: Bool
+    @State private var openTonnetz = false
+    @State private var openCubeDance = false
     #if os(iOS)
     @State private var openMotion = false
     #endif
     @State private var handpanSettings = PhoneHandpanSettings.load()
     @State private var hexSettings = HexSettings.load()
     @State private var showSettings = false
+    @State private var didApplyHarmonyLaunchOverride = false
 
     /// Two columns on an iPhone in portrait; more as the width allows
     /// (landscape, iPad, Mac), sized for a dozen or more instruments.
@@ -75,6 +78,13 @@ struct PhoneHomeView: View {
             handpanSettings = PhoneHandpanSettings.load()
             hexSettings = HexSettings.load()
         }
+        .task {
+            guard !didApplyHarmonyLaunchOverride else { return }
+            didApplyHarmonyLaunchOverride = true
+            let args = ProcessInfo.processInfo.arguments
+            if args.contains("--open=tonnetz") { openTonnetz = true }
+            if args.contains("--open=cube-dance") { openCubeDance = true }
+        }
         .onChange(of: openHandpan) { open in
             if !open { handpanSettings = PhoneHandpanSettings.load() }
         }
@@ -87,6 +97,12 @@ struct PhoneHomeView: View {
         }
         .fullScreenCover(isPresented: $openHex) {
             PhoneHexView().environmentObject(model).trilliumStage()
+        }
+        .fullScreenCover(isPresented: $openTonnetz) {
+            PhoneTonnetzView().environmentObject(model).trilliumStage()
+        }
+        .fullScreenCover(isPresented: $openCubeDance) {
+            PhoneCubeDanceView().environmentObject(model).trilliumStage()
         }
         .fullScreenCover(isPresented: $openMotion) {
             PhoneSensorsView().environmentObject(model).trilliumStage()
@@ -102,6 +118,14 @@ struct PhoneHomeView: View {
         .sheet(isPresented: $openHex) {
             PhoneHexView().environmentObject(model).trilliumStage()
                 .frame(minWidth: 720, idealWidth: 840, minHeight: 420, idealHeight: 480)
+        }
+        .sheet(isPresented: $openTonnetz) {
+            PhoneTonnetzView().environmentObject(model).trilliumStage()
+                .frame(minWidth: 720, idealWidth: 880, minHeight: 520, idealHeight: 620)
+        }
+        .sheet(isPresented: $openCubeDance) {
+            PhoneCubeDanceView().environmentObject(model).trilliumStage()
+                .frame(minWidth: 680, idealWidth: 800, minHeight: 640, idealHeight: 740)
         }
         .sheet(isPresented: $openAnalysis) {
             AnalysisView().environmentObject(model).trilliumStage()
@@ -131,6 +155,24 @@ struct PhoneHomeView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Hex 3-4-7, Compact 3-4-7 centered on \(center)")
             .accessibilityIdentifier("open-hex")
+        case .tonnetz:
+            Button { openTonnetz = true } label: {
+                InstrumentTile(instrument: .tonnetz, subtitle: instrument.subtitle) {
+                    TonnetzThumbnail()
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Tonnetz, \(instrument.subtitle)")
+            .accessibilityIdentifier("open-tonnetz")
+        case .cubeDance:
+            Button { openCubeDance = true } label: {
+                InstrumentTile(instrument: .cubeDance, subtitle: instrument.subtitle) {
+                    CubeDanceThumbnail()
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Cube Dance, \(instrument.subtitle)")
+            .accessibilityIdentifier("open-cubedance")
         #if os(iOS)
         case .motion:
             Button { openMotion = true } label: {
