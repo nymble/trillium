@@ -488,8 +488,11 @@ struct HandpanChrome {
 
         if h >= w {
             placement = .below
-            side = max(0, min(full, bottomLimit - Self.controlHeight - Self.gap - topLane))
-            discCenter = CGPoint(x: w / 2, y: topLane + side / 2)
+            // Fit the playable rim (1.04 of the disc radius), not just the
+            // drawn disc, between the top controls and the bottom band.
+            let room = bottomLimit - Self.controlHeight - Self.gap - topLane
+            side = max(0, min(full, room / 1.04))
+            discCenter = CGPoint(x: w / 2, y: topLane + side / 2 * 1.04)
         } else {
             let sideMargin = (w - full) / 2
             if sideMargin >= 150 {
