@@ -258,7 +258,7 @@ public struct TonnetzLayout: Equatable, Sendable {
     // MARK: Viewport geometry
 
     /// Edge length `s` and origin so the entire lattice fits with comfortable padding.
-    public func metrics(width: Double, height: Double, padding: Double = 24.0) -> (spacing: Double, ox: Double, oy: Double, rotated: Bool) {
+    public func metrics(width: Double, height: Double, padding: Double = 36.0) -> (spacing: Double, ox: Double, oy: Double, rotated: Bool) {
         let availW = max(1, width - 2 * padding)
         let availH = max(1, height - 2 * padding)
 
@@ -288,7 +288,7 @@ public struct TonnetzLayout: Equatable, Sendable {
         return (spacing, ox, oy, rotate)
     }
 
-    public func position(u: Int, v: Int, width: Double, height: Double, padding: Double = 24.0) -> HexPoint {
+    public func position(u: Int, v: Int, width: Double, height: Double, padding: Double = 36.0) -> HexPoint {
         let m = metrics(width: width, height: height, padding: padding)
         var xn = Double(u) + 0.5 * Double(v)
         var yn = -Double(v) * (3.0.squareRoot() / 2.0)
@@ -300,12 +300,12 @@ public struct TonnetzLayout: Equatable, Sendable {
         return HexPoint(x: x, y: y)
     }
 
-    public func nodeRadius(width: Double, height: Double, padding: Double = 24.0) -> Double {
+    public func nodeRadius(width: Double, height: Double, padding: Double = 36.0) -> Double {
         let s = metrics(width: width, height: height, padding: padding).spacing
         return max(12.0, min(26.0, s * 0.22))
     }
 
-    public func centroid(of tri: TonnetzTriangle, width: Double, height: Double, padding: Double = 24.0) -> HexPoint {
+    public func centroid(of tri: TonnetzTriangle, width: Double, height: Double, padding: Double = 36.0) -> HexPoint {
         let pts = tri.vertices.map { position(u: $0.u, v: $0.v, width: width, height: height, padding: padding) }
         let cx = pts.reduce(0.0) { $0 + $1.x } / Double(pts.count)
         let cy = pts.reduce(0.0) { $0 + $1.y } / Double(pts.count)
@@ -314,7 +314,7 @@ public struct TonnetzLayout: Equatable, Sendable {
 
     /// Hit-test a touch at (x, y). Vertex discs win first for single-note play;
     /// triangle interiors trigger full triads and P/L/R edge slides.
-    public func hitTest(x: Double, y: Double, width: Double, height: Double, padding: Double = 24.0) -> TonnetzHit? {
+    public func hitTest(x: Double, y: Double, width: Double, height: Double, padding: Double = 36.0) -> TonnetzHit? {
         guard width > 0, height > 0 else { return nil }
         let hitR = nodeRadius(width: width, height: height, padding: padding) * 1.15
         let hitRSq = hitR * hitR
