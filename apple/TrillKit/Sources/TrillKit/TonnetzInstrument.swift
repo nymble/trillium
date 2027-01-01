@@ -258,7 +258,7 @@ public struct TonnetzLayout: Equatable, Sendable {
     // MARK: Viewport geometry
 
     /// Edge length `s` and origin so the entire lattice fits with comfortable padding.
-    public func metrics(width: Double, height: Double, padding: Double = 24.0) -> (spacing: Double, ox: Double, oy: Double) {
+    public func metrics(width: Double, height: Double, padding: Double = 24.0) -> (spacing: Double, ox: Double, oy: Double, rotated: Bool) {
         let availW = max(1, width - 2 * padding)
         let availH = max(1, height - 2 * padding)
 
@@ -272,20 +272,31 @@ public struct TonnetzLayout: Equatable, Sendable {
             minX = min(minX, xn); maxX = max(maxX, xn)
             minY = min(minY, yn); maxY = max(maxY, yn)
         }
-        let spanX = max(1.0, maxX - minX)
-        let spanY = max(1.0, maxY - minY)
-        let spacing = min(availW / spanX, availH / spanY)
-        let gridW = spanX * spacing
-        let gridH = spanY * spacing
-        let ox = (width - gridW) / 2.0 - minX * spacing
-        let oy = (height - gridH) / 2.0 - minY * spacing
-        return (spacing, ox, oy)
+        let baseSpanX = max(1.0, maxX - minX)
+        let baseSpanY = max(1.0, maxY - minY)
+        let normal = min(availW / baseSpanX, availH / baseSpanY)
+        let rotated = min(availW / baseSpanY, availH / baseSpanX)
+        let rotate = rotated > normal
+        // Rotate 90 degrees: (x, y) becomes (-y, x).
+        let spanX = rotate ? baseSpanY : baseSpanX
+        let spanY = rotate ? baseSpanX : baseSpanY
+        let spacing = max(normal, rotated)
+        let originX = rotate ? -maxY : minX
+        let originY = rotate ? minX : minY
+        let ox = (width - spanX * spacing) / 2.0 - originX * spacing
+        let oy = (height - spanY * spacing) / 2.0 - originY * spacing
+        return (spacing, ox, oy, rotate)
     }
 
     public func position(u: Int, v: Int, width: Double, height: Double, padding: Double = 24.0) -> HexPoint {
         let m = metrics(width: width, height: height, padding: padding)
-        let x = m.ox + (Double(u) + 0.5 * Double(v)) * m.spacing
-        let y = m.oy - Double(v) * (3.0.squareRoot() / 2.0) * m.spacing
+        var xn = Double(u) + 0.5 * Double(v)
+        var yn = -Double(v) * (3.0.squareRoot() / 2.0)
+        if m.rotated {
+            (xn, yn) = (-yn, xn)
+        }
+        let x = m.ox + xn * m.spacing
+        let y = m.oy + yn * m.spacing
         return HexPoint(x: x, y: y)
     }
 

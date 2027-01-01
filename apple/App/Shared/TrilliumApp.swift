@@ -92,6 +92,9 @@ struct ContentView: View {
             model.entry = .phone
             openAnalysis = true
         }
+        if args.contains("--open=tonnetz") || args.contains("--open=cube-dance") {
+            model.entry = .phone
+        }
         if let arg = args.first(where: { $0.hasPrefix("--tab=") }) {
             // Tabs are the device screens.
             if !args.contains(where: { $0.hasPrefix("--entry=") }) { model.entry = .device }

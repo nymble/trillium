@@ -30,7 +30,7 @@ final class CubeDanceEngine: ObservableObject {
     private var startedMIDI = false
     private var soundingMIDI: [UInt8] = []
     private var lastVoicingMIDI: [UInt8]?
-    private var lastSelectedNode: CubeDanceNode?
+    @Published private(set) var lastSelectedNode: CubeDanceNode?
     private var animationTimer: Timer?
 
     #if os(iOS)
@@ -265,7 +265,7 @@ struct PhoneCubeDanceView: View {
                 ZStack {
                     CubeDanceCanvas(
                         graph: engine.graph,
-                        activeNode: engine.activeNode,
+                        activeNode: engine.lastSelectedNode,
                         animatedEdge: engine.animatedEdge,
                         showAnnotations: engine.settings.showAnnotations
                     )
@@ -279,19 +279,14 @@ struct PhoneCubeDanceView: View {
                     .accessibilityHint("Tap any chord node to play, or move to a highlighted neighbor for single-semitone voice leading")
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-
-            if let msg = engine.audioError ?? engine.midiError {
-                VStack {
-                    Spacer()
+                if let msg = engine.audioError ?? engine.midiError {
                     Text(msg)
                         .font(.caption)
                         .foregroundStyle(Color.Trillium.warmWhite)
                         .padding(.horizontal, 14).padding(.vertical, 8)
-                        .background(Capsule().fill(Color.Trillium.signal.opacity(0.9)))
-                        .padding(.bottom, 12)
                 }
             }
+
         }
         .onAppear { engine.start(app: model) }
         .onDisappear { engine.stop() }
@@ -358,16 +353,18 @@ struct PhoneCubeDanceView: View {
 
             Spacer(minLength: 4)
 
-            HStack(spacing: 8) {
-                if let active = engine.activeNode {
-                    Text(active.fullName)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Color.Trillium.warmWhite)
-                        .lineLimit(1)
-                    Text(active.noteNames)
-                        .font(.caption.monospaced())
-                        .foregroundStyle(Color.Trillium.ashLight)
-                        .lineLimit(1)
+            VStack(spacing: 2) {
+                if let active = engine.lastSelectedNode {
+                    HStack(spacing: 8) {
+                        Text(active.fullName)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color.Trillium.warmWhite)
+                        Text(active.noteNames)
+                            .font(.caption.monospaced())
+                            .foregroundStyle(Color.Trillium.ashLight)
+                    }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                 } else {
                     Text("Tap a chord · ↻ +1 st · ↺ −1 st")
                         .font(.subheadline.weight(.medium))
@@ -386,7 +383,7 @@ struct PhoneCubeDanceView: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
-            .background(Capsule().fill(Color.Trillium.graphite))
+            .background(RoundedRectangle(cornerRadius: 20).fill(Color.Trillium.graphite))
 
             Spacer(minLength: 4)
 
@@ -431,7 +428,10 @@ private struct CubeDanceCanvas: View {
             let m = graph.ringMetrics(width: w, height: h)
 
             // Subtle reference ring through the augmented bridges
-            let ringRect = CGRect(x: m.cx - m.rMid, y: m.cy - m.rMid, width: m.rMid * 2, height: m.rMid * 2)
+            let shorter = max(1, min(w, h) - 52)
+            let rx = m.rMid * max(1, min(1.65, (w - 52) / shorter))
+            let ry = m.rMid * max(1, min(1.65, (h - 52) / shorter))
+            let ringRect = CGRect(x: m.cx - rx, y: m.cy - ry, width: rx * 2, height: ry * 2)
             context.stroke(
                 Path(ellipseIn: ringRect),
                 with: .color(Color.Trillium.warmWhite.opacity(0.06)),

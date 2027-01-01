@@ -22,6 +22,7 @@ struct PhoneHomeView: View {
     @State private var handpanSettings = PhoneHandpanSettings.load()
     @State private var hexSettings = HexSettings.load()
     @State private var showSettings = false
+    @State private var didApplyHarmonyLaunchOverride = false
 
     /// Two columns on an iPhone in portrait; more as the width allows
     /// (landscape, iPad, Mac), sized for a dozen or more instruments.
@@ -76,6 +77,13 @@ struct PhoneHomeView: View {
         .onAppear {
             handpanSettings = PhoneHandpanSettings.load()
             hexSettings = HexSettings.load()
+        }
+        .task {
+            guard !didApplyHarmonyLaunchOverride else { return }
+            didApplyHarmonyLaunchOverride = true
+            let args = ProcessInfo.processInfo.arguments
+            if args.contains("--open=tonnetz") { openTonnetz = true }
+            if args.contains("--open=cube-dance") { openCubeDance = true }
         }
         .onChange(of: openHandpan) { open in
             if !open { handpanSettings = PhoneHandpanSettings.load() }

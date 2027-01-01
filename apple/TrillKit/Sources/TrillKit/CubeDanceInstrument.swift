@@ -253,7 +253,10 @@ public struct CubeDanceGraph: Equatable, Sendable {
         default: radius = m.rMid
         }
         let angle = -Double.pi / 2.0 + Double(node.clockHour) * (2.0 * Double.pi / 12.0)
-        return HexPoint(x: m.cx + radius * cos(angle), y: m.cy + radius * sin(angle))
+        let shorter = max(1, min(width, height) - 2 * padding)
+        let sx = max(1, min(1.65, (width - 2 * padding) / shorter))
+        let sy = max(1, min(1.65, (height - 2 * padding) / shorter))
+        return HexPoint(x: m.cx + radius * cos(angle) * sx, y: m.cy + radius * sin(angle) * sy)
     }
 
     public func node(atX x: Double, y: Double, width: Double, height: Double, padding: Double = 26.0) -> CubeDanceNode? {

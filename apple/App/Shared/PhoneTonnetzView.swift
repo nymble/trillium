@@ -317,19 +317,14 @@ struct PhoneTonnetzView: View {
                     .accessibilityHint("Touch vertices for single notes, triangles for major and minor triads, or slide across edges for P, L, and R moves")
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-
-            if let msg = engine.audioError ?? engine.midiError {
-                VStack {
-                    Spacer()
+                if let msg = engine.audioError ?? engine.midiError {
                     Text(msg)
                         .font(.caption)
                         .foregroundStyle(Color.Trillium.warmWhite)
                         .padding(.horizontal, 14).padding(.vertical, 8)
-                        .background(Capsule().fill(Color.Trillium.signal.opacity(0.9)))
-                        .padding(.bottom, 12)
                 }
             }
+
         }
         .onAppear { engine.start(app: model) }
         .onDisappear { engine.stop() }
@@ -399,11 +394,12 @@ struct PhoneTonnetzView: View {
 
             Spacer(minLength: 4)
 
-            HStack(spacing: 8) {
+            VStack(spacing: 2) {
                 Text(engine.currentChordLabel)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Color.Trillium.warmWhite)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                 if let badge = engine.lastTransformationBadge {
                     Text(badge)
                         .font(.caption.weight(.bold).monospaced())
@@ -411,11 +407,13 @@ struct PhoneTonnetzView: View {
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
                         .background(Capsule().fill(Color.Trillium.amber))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                 }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
-            .background(Capsule().fill(Color.Trillium.graphite))
+            .background(RoundedRectangle(cornerRadius: 20).fill(Color.Trillium.graphite))
 
             Spacer(minLength: 4)
 
