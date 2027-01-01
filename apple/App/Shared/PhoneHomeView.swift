@@ -13,7 +13,7 @@ struct PhoneHomeView: View {
     @EnvironmentObject var model: AppModel
     @Binding var openHandpan: Bool
     @Binding var openAnalysis: Bool
-    @State private var openHex = false
+    @Binding var openHex: Bool
     @State private var openTonnetz = false
     @State private var openCubeDance = false
     #if os(iOS)

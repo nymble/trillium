@@ -5,6 +5,8 @@
 // 7 columns x 5 rows (35 keys), landscape-locked on iOS while open,
 // ~20 pt palm edge padding, 15% touch overlap for smooth slide/glissando,
 // and interval-role colour coding (roots in signal orange, 5ths in warm amber).
+// The grid fills the full height; close and configuration sit beside it, and
+// every setting is in the configuration panel.
 
 import SwiftUI
 import TrillKit
@@ -197,35 +199,40 @@ struct PhoneHexView: View {
     var body: some View {
         GeometryReader { geo in
             let safeW = max(0, geo.size.width - geo.safeAreaInsets.leading - geo.safeAreaInsets.trailing)
-            let topBarHeight: CGFloat = 52
-            let gridH = max(0, geo.size.height - geo.safeAreaInsets.top - geo.safeAreaInsets.bottom - topBarHeight)
+            // No bar above the grid: the grid uses the full height, and the
+            // close and configuration controls sit in the side margins beside
+            // it (or in a free band above it when the margins are narrow).
+            let gridH = max(0, geo.size.height - geo.safeAreaInsets.top - geo.safeAreaInsets.bottom)
+            let radius = CGFloat(HexLayout.hexRadius(width: Double(safeW), height: Double(gridH)))
+            let sideMargin = max(0, (safeW - 11 * radius) / 2)
+            let sideControls = sideMargin >= 56
 
             ZStack {
                 Color.Trillium.black.ignoresSafeArea()
 
-                VStack(spacing: 0) {
-                    topBar
-                        .frame(height: topBarHeight)
-                        .padding(.horizontal, 16)
-
-                    ZStack {
-                        HexGridCanvas(layout: engine.layout, activeKeys: engine.activeKeys)
-                        HexTouchSurface(
-                            layout: engine.layout,
-                            slideMode: engine.settings.slideMode,
-                            press: { key, vel in engine.press(key, velocity: vel) },
-                            release: { key in engine.release(key) }
-                        )
-                        .accessibilityElement()
-                        .accessibilityLabel("Hex 3-4-7 instrument, centered on \(engine.layout.centerNoteName)")
-                        .accessibilityHint("Touch or slide across hexagons to play notes and chords")
-                    }
-                    .frame(width: safeW, height: gridH)
+                ZStack {
+                    HexGridCanvas(layout: engine.layout, activeKeys: engine.activeKeys)
+                    HexTouchSurface(
+                        layout: engine.layout,
+                        slideMode: engine.settings.slideMode,
+                        press: { key, vel in engine.press(key, velocity: vel) },
+                        release: { key in engine.release(key) }
+                    )
+                    .accessibilityElement()
+                    .accessibilityLabel("Hex 3-4-7 instrument, centered on \(engine.layout.centerNoteName)")
+                    .accessibilityHint("Touch or slide across hexagons to play notes and chords")
                 }
+                .frame(width: safeW, height: gridH)
                 .padding(.top, geo.safeAreaInsets.top)
                 .padding(.bottom, geo.safeAreaInsets.bottom)
                 .padding(.leading, geo.safeAreaInsets.leading)
                 .padding(.trailing, geo.safeAreaInsets.trailing)
+
+                controls(side: sideControls, margin: sideMargin, safeW: safeW, gridH: gridH, radius: radius)
+                    .padding(.top, geo.safeAreaInsets.top)
+                    .padding(.bottom, geo.safeAreaInsets.bottom)
+                    .padding(.leading, geo.safeAreaInsets.leading)
+                    .padding(.trailing, geo.safeAreaInsets.trailing)
 
                 if let msg = engine.audioError ?? engine.midiError {
                     VStack {
@@ -253,6 +260,7 @@ struct PhoneHexView: View {
         .ignoresSafeArea()
         .foregroundStyle(Color.Trillium.warmWhite)
         .onAppear {
+            InstrumentTeardown.noteOpened("hex")
             engine.start(app: model)
             #if os(iOS)
             UIApplication.shared.isIdleTimerDisabled = true
@@ -260,63 +268,76 @@ struct PhoneHexView: View {
             #endif
         }
         .onDisappear {
-            engine.stop()
-            #if os(iOS)
-            UIApplication.shared.isIdleTimerDisabled = false
-            OrientationLock.unlock()
-            #endif
+            // Let the dismissal finish first; see InstrumentTeardown.
+            engine.pause()
+            InstrumentTeardown.afterDismissal("hex") {
+                engine.stop()
+                #if os(iOS)
+                UIApplication.shared.isIdleTimerDisabled = false
+                OrientationLock.unlock()
+                #endif
+            }
         }
         .onChange(of: scenePhase) { phase in
             if phase != .active { engine.pause() }
         }
     }
 
-    private var topBar: some View {
-        HStack(spacing: 12) {
-            Button { dismiss() } label: {
-                Image(systemName: "xmark")
-                    .font(.headline)
-                    .frame(width: 36, height: 36)
-                    .background(Circle().fill(Color.Trillium.graphite.opacity(0.9)))
+    /// Close on the left, configuration on the right. Beside the grid when
+    /// the side margins are wide enough; otherwise small controls in the
+    /// top corners, in the band above a width-limited grid. Every setting,
+    /// including the center note, is in the configuration panel.
+    @ViewBuilder private func controls(side: Bool, margin: CGFloat, safeW: CGFloat, gridH: CGFloat, radius: CGFloat) -> some View {
+        if side {
+            HStack(spacing: 0) {
+                closeButton
+                    .frame(width: margin)
+                Spacer(minLength: 0)
+                optionsButton
+                    .frame(width: margin)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Close Hex 3-4-7")
-            .accessibilityIdentifier("close-hex")
-            .keyboardShortcut(.cancelAction)
-
-            Spacer(minLength: 0)
-
-            Button { showOptions.toggle() } label: {
+        } else {
+            let gridSpan = CGFloat(5.5 * 3.0.squareRoot()) * radius
+            let band = max(0, (gridH - gridSpan) / 2)
+            VStack {
                 HStack(spacing: 8) {
-                    Text("Hex 3-4-7")
-                        .font(.subheadline.weight(.semibold))
-                    Text("·")
-                        .foregroundStyle(Color.Trillium.ashLight)
-                    Text(engine.layout.centerNoteName)
-                        .font(.subheadline.monospacedDigit())
-                        .foregroundStyle(Color.Trillium.signal)
-                    Text("·")
-                        .foregroundStyle(Color.Trillium.ashLight)
-                    Text(engine.settings.voice.title)
-                        .font(.caption)
-                        .foregroundStyle(Color.Trillium.ashLight)
+                    closeButton
+                    Spacer(minLength: 0)
+                    optionsButton
                 }
-                .padding(.horizontal, 14).padding(.vertical, 7)
-                .background(Capsule().fill(Color.Trillium.graphite.opacity(0.9)))
+                .padding(.horizontal, 8)
+                .padding(.top, max(4, min(band - 40, 8)))
+                Spacer(minLength: 0)
             }
-            .buttonStyle(.plain)
-
-            Spacer(minLength: 0)
-
-            Button { showOptions.toggle() } label: {
-                Image(systemName: "slider.horizontal.3")
-                    .font(.headline)
-                    .frame(width: 36, height: 36)
-                    .background(Circle().fill(Color.Trillium.graphite.opacity(0.9)))
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Hex configuration")
         }
+    }
+
+    private var closeButton: some View {
+        Button { dismiss() } label: {
+            Image(systemName: "xmark")
+                .font(.headline)
+                .frame(width: 40, height: 40)
+                .contentShape(Circle())
+                .background(Circle().fill(Color.Trillium.graphite.opacity(0.9)))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Close Hex 3-4-7")
+        .accessibilityIdentifier("close-hex")
+        .keyboardShortcut(.cancelAction)
+    }
+
+    /// Opens the configuration panel with every Hex setting.
+    private var optionsButton: some View {
+        Button { showOptions.toggle() } label: {
+            Image(systemName: "slider.horizontal.3")
+                .font(.headline)
+                .frame(width: 40, height: 40)
+                .contentShape(Circle())
+                .background(Circle().fill(Color.Trillium.graphite.opacity(0.9)))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Hex configuration, centered on \(engine.layout.centerNoteName), \(engine.settings.voice.title)")
+        .accessibilityIdentifier("hex-options")
     }
 
     private var optionsPanel: some View {

@@ -74,8 +74,14 @@ struct AnalysisView: View {
             }
         }
         .trilliumGround()
-        .onAppear { session.start() }
-        .onDisappear { session.stop() }
+        .onAppear {
+            InstrumentTeardown.noteOpened("analysis")
+            session.start()
+        }
+        .onDisappear {
+            // Let the dismissal finish first; see InstrumentTeardown.
+            InstrumentTeardown.afterDismissal("analysis") { session.stop() }
+        }
     }
 
     // MARK: - Header & Mode Bar

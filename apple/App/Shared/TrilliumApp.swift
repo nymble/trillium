@@ -40,6 +40,7 @@ struct ContentView: View {
     @State private var showLanding = ContentView.landingAtLaunch
     @State private var openHandpan = false
     @State private var openAnalysis = false
+    @State private var openHex = false
 
     /// Tests and screenshots skip the landing with --skip-splash or --entry=.
     static var landingAtLaunch: Bool {
@@ -50,7 +51,7 @@ struct ContentView: View {
     var body: some View {
         ZStack {
             if model.entry == .phone {
-                PhoneHomeView(openHandpan: $openHandpan, openAnalysis: $openAnalysis)
+                PhoneHomeView(openHandpan: $openHandpan, openAnalysis: $openAnalysis, openHex: $openHex)
                     .transition(.opacity)
             } else {
                 TabView(selection: $model.tab) {
@@ -75,7 +76,7 @@ struct ContentView: View {
     }
 
     /// Simulator and screenshot helpers (--skip-splash, --entry=phone|device,
-    /// --open=handpan, --tab=home|presets|sensors|settings|instrument,
+    /// --open=handpan|hex|analysis, --tab=home|presets|sensors|settings|instrument,
     /// --instrument-demo for synthetic motion in the instrument view).
     /// Ignored in normal launches; the iOS Simulator has no USB MIDI device.
     private func applyLaunchOverrides() {
@@ -87,6 +88,10 @@ struct ContentView: View {
         if args.contains("--open=handpan") {
             model.entry = .phone
             openHandpan = true
+        }
+        if args.contains("--open=hex") {
+            model.entry = .phone
+            openHex = true
         }
         if args.contains("--open=analysis") {
             model.entry = .phone

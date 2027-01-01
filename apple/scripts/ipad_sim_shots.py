@@ -33,7 +33,7 @@ import pick_simulator as ps
 
 TABS = ("home", "presets", "sensors", "settings", "instrument")
 ORIENTATIONS = ("portrait", "landscape")
-EXPECTED = [f"{tab}-{orient}.png" for tab in TABS for orient in ORIENTATIONS]
+EXPECTED = [f"{tab}-{orient}.png" for tab in TABS for orient in ORIENTATIONS] + [f"{name}-{orient}.png" for name in ("handpan", "hex") for orient in ORIENTATIONS]
 DEFAULT_BUNDLE = "net.nymbus.trillium"
 TEST_BUNDLE = DEFAULT_BUNDLE + ".tests"
 RUNNER_BUNDLES = (
