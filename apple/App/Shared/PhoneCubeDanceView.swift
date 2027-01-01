@@ -248,8 +248,8 @@ final class CubeDanceEngine: ObservableObject {
 
 struct PhoneCubeDanceView: View {
     @EnvironmentObject var model: AppModel
-    @Environment(.dismiss) private var dismiss
-    @Environment(.scenePhase) private var scenePhase
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var engine = CubeDanceEngine()
     @State private var showSettings = false
 
