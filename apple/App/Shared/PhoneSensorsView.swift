@@ -235,8 +235,14 @@ struct PhoneSensorsView: View {
             }
         }
         .foregroundStyle(Color.Trillium.warmWhite)
-        .onAppear { begin() }
-        .onDisappear { end() }
+        .onAppear {
+            InstrumentTeardown.noteOpened("motion")
+            begin()
+        }
+        .onDisappear {
+            // Let the dismissal finish first; see InstrumentTeardown.
+            InstrumentTeardown.afterDismissal("motion") { end() }
+        }
         .onChange(of: scenePhase) { phase in
             if phase == .active { begin() } else { end() }
         }

@@ -36,6 +36,26 @@ final class SimulatorScreenshots: XCTestCase {
             device.orientation = .portrait
             app.terminate()
         }
+
+        // Full-screen instruments opened directly (--open=handpan|hex).
+        for instrument in ["handpan", "hex"] {
+            let app = XCUIApplication()
+            app.launchArguments = ["--skip-splash", "--open=\(instrument)", "-AppleInterfaceStyle", "Light"]
+            app.launch()
+            XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+            Thread.sleep(forTimeInterval: 1.5)
+
+            device.orientation = .portrait
+            Thread.sleep(forTimeInterval: 1.5)
+            try Self.writeScreenshot(name: "\(instrument)-portrait", to: out)
+
+            device.orientation = .landscapeLeft
+            Thread.sleep(forTimeInterval: 1.5)
+            try Self.writeScreenshot(name: "\(instrument)-landscape", to: out)
+
+            device.orientation = .portrait
+            app.terminate()
+        }
     }
 
     private static func outputDirectory() throws -> URL {
