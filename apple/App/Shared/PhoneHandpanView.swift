@@ -5,7 +5,11 @@
 // glowing disc with the ding in the middle and the tone fields around it.
 // Multi-touch on iPhone and iPad (chords and fast rolls), a click or drag
 // on the Mac. Strikes ripple and glow, and on iPhone a haptic tap answers
-// each one. The scale, key and output are one tap away at the top.
+// each one. Close and configuration float over the top corners. The scale
+// and key control sits in the free band below the disc when the window is
+// taller than it is wide, or in the side margin beside the disc when the
+// window is wider, and its panel opens in the same free area, so neither
+// ever covers the disc, which is playable everywhere.
 
 import SwiftUI
 import TrillKit
@@ -24,9 +28,7 @@ struct PhoneHandpanView: View {
 
     var body: some View {
         GeometryReader { geo in
-            // The disc takes the short side of the whole screen, so it has the
-            // same diameter in portrait and landscape. Controls float over the corners.
-            let side = max(0, min(geo.size.width, geo.size.height) - 4)
+            let chrome = HandpanChrome(size: geo.size, safeArea: geo.safeAreaInsets)
             ZStack {
                 Color.Trillium.black
                 ZStack {
@@ -42,8 +44,8 @@ struct PhoneHandpanView: View {
                         .accessibilityLabel("Handpan, \(engine.settings.title)")
                         .accessibilityHint("Touch the ding or a tone field to play")
                 }
-                .frame(width: side, height: side)
-                .position(x: geo.size.width / 2, y: geo.size.height / 2)
+                .frame(width: chrome.side, height: chrome.side)
+                .position(chrome.discCenter)
 
                 VStack(spacing: 8) {
                     topBar
@@ -54,6 +56,10 @@ struct PhoneHandpanView: View {
                 .padding(.vertical, 8)
                 .padding(geo.safeAreaInsets)
 
+                scaleButton
+                    .frame(maxWidth: chrome.scaleControlMaxWidth)
+                    .position(chrome.scaleControlCenter)
+
                 if showScales || showOptions {
                     Color.black.opacity(0.35)
                         .contentShape(Rectangle())
@@ -62,10 +68,13 @@ struct PhoneHandpanView: View {
                         .accessibilityAddTraits(.isButton)
                 }
                 if showScales {
+                    // Opens in the free area next to the scale and key control.
                     scalePanel
-                        .frame(maxWidth: 520)
-                        .padding(12)
-                        .padding(geo.safeAreaInsets)
+                        .frame(maxWidth: chrome.panelMaxWidth, maxHeight: chrome.panelMaxHeight)
+                        .padding(8)
+                        .frame(width: chrome.panelArea.width, height: chrome.panelArea.height,
+                               alignment: chrome.panelAlignment)
+                        .position(x: chrome.panelArea.midX, y: chrome.panelArea.midY)
                 }
                 if showOptions {
                     optionsPanel
@@ -78,6 +87,7 @@ struct PhoneHandpanView: View {
         .ignoresSafeArea()
         .foregroundStyle(Color.Trillium.warmWhite)
         .onAppear {
+            InstrumentTeardown.noteOpened("handpan")
             engine.start(app: model)
             #if os(iOS)
             UIApplication.shared.isIdleTimerDisabled = true
@@ -86,11 +96,15 @@ struct PhoneHandpanView: View {
             #endif
         }
         .onDisappear {
-            engine.stop()
-            #if os(iOS)
-            UIApplication.shared.isIdleTimerDisabled = false
-            OrientationLock.unlock()
-            #endif
+            // Let the dismissal finish first; see InstrumentTeardown.
+            engine.pause()
+            InstrumentTeardown.afterDismissal("handpan") {
+                engine.stop()
+                #if os(iOS)
+                UIApplication.shared.isIdleTimerDisabled = false
+                OrientationLock.unlock()
+                #endif
+            }
         }
         .onChange(of: scenePhase) { phase in
             if phase != .active { engine.pause() }
@@ -113,24 +127,6 @@ struct PhoneHandpanView: View {
             Spacer(minLength: 0)
 
             Button {
-                showOptions = false
-                showScales.toggle()
-            } label: {
-                HStack(spacing: 6) {
-                    Text(engine.settings.title).font(.headline)
-                    Image(systemName: "chevron.down").font(.caption.weight(.bold))
-                }
-                .padding(.horizontal, 16).padding(.vertical, 9)
-                .background(Capsule().fill(Color.Trillium.graphite.opacity(0.9)))
-            }
-            .buttonStyle(.plain)
-            .fixedSize()
-            .accessibilityLabel("Scale and key, \(engine.settings.title)")
-            .accessibilityIdentifier("handpan-scale")
-
-            Spacer(minLength: 0)
-
-            Button {
                 showScales = false
                 showOptions.toggle()
             } label: {
@@ -143,6 +139,29 @@ struct PhoneHandpanView: View {
             .accessibilityLabel("Instrument configuration")
             .accessibilityIdentifier("handpan-options")
         }
+    }
+
+    /// Scale and key: shows the current scale and ding, and opens the chips.
+    /// Placed clear of the disc (see HandpanChrome).
+    private var scaleButton: some View {
+        Button {
+            showOptions = false
+            showScales.toggle()
+        } label: {
+            HStack(spacing: 6) {
+                Text(engine.settings.title)
+                    .font(.headline)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                Image(systemName: showScales ? "chevron.down" : "chevron.up")
+                    .font(.caption.weight(.bold))
+            }
+            .padding(.horizontal, 16).padding(.vertical, 9)
+            .background(Capsule().fill(Color.Trillium.graphite.opacity(0.9)))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Scale and key, \(engine.settings.title)")
+        .accessibilityIdentifier("handpan-scale")
     }
 
     /// Scale and ding chips: one tap applies at once, with no menu animation.
@@ -433,3 +452,136 @@ struct HandpanTouchSurface: View {
     }
 }
 #endif
+
+/// Where the Handpan disc, the scale and key control and its panel go.
+/// The disc is playable everywhere inside its rim, so the control and the
+/// panel stay outside it:
+/// - taller than wide (iPhone and iPad portrait, the Mac sheet): the disc
+///   keeps its full width and moves up under the top controls, and the
+///   scale and key control sits centred in the band below the disc;
+/// - wider than tall with room beside the disc (landscape): the disc stays
+///   centred at full height, and the control sits in the right margin;
+/// - nearly square: the control sits in the bottom trailing corner, and the
+///   disc shrinks only as much as needed to clear it.
+struct HandpanChrome {
+    enum Placement { case below, beside, corner }
+
+    let size: CGSize
+    let safeArea: EdgeInsets
+    let placement: Placement
+    let side: CGFloat
+    let discCenter: CGPoint
+
+    /// Gap kept between the disc rim and any control.
+    static let gap: CGFloat = 10
+    /// Height of the close and configuration row at the top.
+    static let topRow: CGFloat = 56
+    static let controlHeight: CGFloat = 40
+
+    init(size: CGSize, safeArea: EdgeInsets) {
+        self.size = size
+        self.safeArea = safeArea
+        let w = size.width, h = size.height
+        let full = max(0, min(w, h) - 4)
+        let topLane = safeArea.top + Self.topRow
+        let bottomLimit = h - safeArea.bottom - Self.gap
+
+        if h >= w {
+            placement = .below
+            // Fit the playable rim (1.04 of the disc radius), not just the
+            // drawn disc, between the top controls and the bottom band.
+            let room = bottomLimit - Self.controlHeight - Self.gap - topLane
+            side = max(0, min(full, room / 1.04))
+            discCenter = CGPoint(x: w / 2, y: topLane + side / 2 * 1.04)
+        } else {
+            let sideMargin = (w - full) / 2
+            if sideMargin >= 150 {
+                placement = .beside
+                side = full
+                discCenter = CGPoint(x: w / 2, y: h / 2)
+            } else {
+                placement = .corner
+                // Bottom trailing corner: the control spans x from
+                // w - inset - cornerWidth to w - inset, y from
+                // h - inset - controlHeight to h - inset. Keep the disc
+                // (radius side / 2, hit area up to 1.04) away from the
+                // control's inner top corner.
+                let cornerWidth: CGFloat = 150
+                let inset: CGFloat = 12
+                let px = w - inset - cornerWidth - w / 2
+                let py = h - safeArea.bottom - inset - Self.controlHeight - h / 2
+                let clear = max(0, (px * px + py * py).squareRoot() - Self.gap) / 1.04 * 2
+                side = max(0, min(full, clear))
+                discCenter = CGPoint(x: w / 2, y: h / 2)
+            }
+        }
+    }
+
+    private var discRadius: CGFloat { side / 2 * 1.04 }
+
+    var scaleControlMaxWidth: CGFloat {
+        switch placement {
+        case .below: return max(80, size.width - 32)
+        case .beside:
+            let free = size.width - safeArea.trailing - (discCenter.x + discRadius)
+            return max(60, free - 16)
+        case .corner: return 150
+        }
+    }
+
+    var scaleControlCenter: CGPoint {
+        let w = size.width, h = size.height
+        switch placement {
+        case .below:
+            let bandTop = discCenter.y + side / 2
+            let bandBottom = h - safeArea.bottom
+            return CGPoint(x: w / 2, y: (bandTop + bandBottom) / 2)
+        case .beside:
+            // Centre in the visible margin between the disc and the safe edge.
+            let discRight = discCenter.x + discRadius
+            let rightEdge = w - safeArea.trailing
+            return CGPoint(x: (discRight + rightEdge) / 2, y: h / 2)
+        case .corner:
+            return CGPoint(x: w - 12 - 75, y: h - safeArea.bottom - 12 - Self.controlHeight / 2)
+        }
+    }
+
+    /// Rectangle outside the disc where the scale panel opens.
+    var panelArea: CGRect {
+        let w = size.width, h = size.height
+        switch placement {
+        case .below:
+            let top = discCenter.y + discRadius + 4
+            return CGRect(x: safeArea.leading, y: top,
+                          width: max(0, w - safeArea.leading - safeArea.trailing),
+                          height: max(0, h - safeArea.bottom - top))
+        case .beside:
+            let left = discCenter.x + discRadius + 4
+            return CGRect(x: left, y: safeArea.top,
+                          width: max(0, w - safeArea.trailing - left),
+                          height: max(0, h - safeArea.top - safeArea.bottom))
+        case .corner:
+            let top = discCenter.y + discRadius + 4
+            if h - safeArea.bottom - top >= 120 {
+                return CGRect(x: safeArea.leading, y: top,
+                              width: max(0, w - safeArea.leading - safeArea.trailing),
+                              height: max(0, h - safeArea.bottom - top))
+            }
+            // Not enough room below: use the lower part of the screen as a
+            // bottom sheet over the dimmed disc only when nothing else fits.
+            return CGRect(x: safeArea.leading, y: h * 0.45,
+                          width: max(0, w - safeArea.leading - safeArea.trailing),
+                          height: h * 0.55 - safeArea.bottom)
+        }
+    }
+
+    var panelAlignment: Alignment {
+        placement == .beside ? .trailing : .bottom
+    }
+
+    var panelMaxWidth: CGFloat {
+        placement == .beside ? max(120, panelArea.width - 16) : 520
+    }
+
+    var panelMaxHeight: CGFloat { max(80, panelArea.height - 16) }
+}
